@@ -242,19 +242,23 @@ def test_fefo_sale_split_and_rollback_and_wastage():
     assert allocs[0]["batch_id"] == batch_1 and allocs[0]["quantity"] == 4.0
     assert allocs[1]["batch_id"] == batch_2 and allocs[1]["quantity"] == 3.0
 
-    # 4. Attempt excessive sale (999 units) -> must return HTTP 400 & roll back cleanly
+    # 4. Attempt multi-line sale where line 1 is valid (1.0) and line 2 fails (999.0) -> atomic rollback
+    other_prod = next(p["product_id"] for p in client.get("/api/products").json() if p["product_id"] != prod_id)
     r_fail = client.post(
         "/api/sales",
         json={
             "payment_mode": "CASH",
             "actor": "pytest_runner",
-            "items": [{"product_id": prod_id, "quantity": 999.0}],
+            "items": [
+                {"product_id": prod_id, "quantity": 1.0},
+                {"product_id": other_prod, "quantity": 9999.0},
+            ],
         },
     )
     assert r_fail.status_code == 400
     assert "Insufficient stock" in r_fail.json()["detail"]
 
-    # Confirm batch_2 still has 3.0 remaining
+    # Confirm batch_2 still has 3.0 remaining (line 1 rolled back cleanly)
     stock = client.get("/api/stock").json()
     b2_row = next(r for r in stock if r["batch_id"] == batch_2)
     assert b2_row["quantity_remaining"] == 3.0

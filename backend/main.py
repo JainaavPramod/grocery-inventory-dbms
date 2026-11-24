@@ -138,10 +138,13 @@ class GenerateSuggestionsRequest(BaseModel):
 # ---------------------------------------------------------------------------
 
 def _consume_proc_results(cur) -> None:
-    """Drain any stored result sets returned by a MySQL CALL statement."""
+    """Drain any unread result sets returned by a MySQL CALL statement."""
     try:
+        if getattr(cur, "with_rows", False):
+            cur.fetchall()
         while cur.nextset():
-            pass
+            if getattr(cur, "with_rows", False):
+                cur.fetchall()
     except mysql.connector.Error:
         pass
 
@@ -909,6 +912,12 @@ def approve_suggestion(
         except Exception:
             pass
         raise_mysql_http_error(err)
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        raise
     finally:
         cur.close()
         conn.close()

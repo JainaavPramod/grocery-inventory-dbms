@@ -431,7 +431,16 @@ def run_simulation(
 ):
     """Simulate 180 chronological days up to `today`, keeping all triggers/procedures active."""
     sim_start = today - datetime.timedelta(days=SIM_DAYS - 1)
+    run_now = datetime.datetime.now()
     audit_buffer = []
+
+    def clamp_today_ts(ts: datetime.datetime) -> datetime.datetime:
+        """Ensure simulated timestamps on `today` never exceed current wall-clock time."""
+        if ts >= run_now:
+            # Spread clamped timestamps cleanly in the last few minutes before `run_now`
+            sec_offset = 60 + (ts.hour * 60 + ts.minute) % 600
+            return (run_now - datetime.timedelta(seconds=sec_offset)).replace(microsecond=0)
+        return ts
 
     # In-memory mirrors of open POs and active batches (for fast scheduling)
     # active_batches[pid] = list of dicts {batch_id, actual_expiry, remaining}
@@ -493,12 +502,15 @@ def run_simulation(
             "qty_ordered": qty_ordered,
             "expected_date": expected_date,
         })
+        po_ts = clamp_today_ts(
+            datetime.datetime.combine(order_date, datetime.time(9, int(rng.integers(0, 55))))
+        )
         audit_buffer.append({
             "actor": py_rng.choice(actors_mgr),
             "action": "PO_CREATED",
             "entity": "PurchaseOrder",
             "entity_id": po_id,
-            "timestamp": datetime.datetime.combine(order_date, datetime.time(9, int(rng.integers(0, 55)))).isoformat(),
+            "timestamp": po_ts.isoformat(),
             "details": {
                 "product_id": pid,
                 "supplier_id": sup["supplier_id"],
@@ -539,7 +551,7 @@ def run_simulation(
                     continue
                 if b["actual_expiry"] < sim_date:
                     qty_exp = round(b["remaining"], 2)
-                    exp_ts = datetime.datetime.combine(sim_date, datetime.time(6, 0))
+                    exp_ts = clamp_today_ts(datetime.datetime.combine(sim_date, datetime.time(6, 0)))
                     cur.execute(
                         """
                         INSERT INTO WastageLog (batch_id, quantity, reason, logged_at)
@@ -612,12 +624,15 @@ def run_simulation(
             # Maintain FEFO order in Python mirror
             active_batches[pid].sort(key=lambda x: (x["actual_expiry"], x["batch_id"]))
 
+            recv_ts = clamp_today_ts(
+                datetime.datetime.combine(sim_date, datetime.time(7, int(rng.integers(0, 55))))
+            )
             audit_buffer.append({
                 "actor": py_rng.choice(actors_staff),
                 "action": "BATCH_RECEIVED",
                 "entity": "StockBatch",
                 "entity_id": batch_id,
-                "timestamp": datetime.datetime.combine(sim_date, datetime.time(7, int(rng.integers(0, 55)))).isoformat(),
+                "timestamp": recv_ts.isoformat(),
                 "details": {
                     "po_id": dlv["po_id"],
                     "product_id": pid,
@@ -641,7 +656,9 @@ def run_simulation(
                     qty_w = min(qty_w, round(b["remaining"] - 1.0, 2))
                     if qty_w > 0:
                         reason = str(rng.choice(["SPOILED", "DAMAGED"], p=[0.65, 0.35]))
-                        w_ts = datetime.datetime.combine(sim_date, datetime.time(13, int(rng.integers(0, 55))))
+                        w_ts = clamp_today_ts(
+                            datetime.datetime.combine(sim_date, datetime.time(13, int(rng.integers(0, 55))))
+                        )
                         cur.execute(
                             """
                             INSERT INTO WastageLog (batch_id, quantity, reason, logged_at)
@@ -732,7 +749,7 @@ def run_simulation(
 
             sale_hour = int(rng.integers(8, 22))
             sale_min = int(rng.integers(0, 60))
-            sold_at = datetime.datetime.combine(sim_date, datetime.time(sale_hour, sale_min))
+            sold_at = clamp_today_ts(datetime.datetime.combine(sim_date, datetime.time(sale_hour, sale_min)))
             pay_mode = str(rng.choice(payment_modes, p=payment_probs))
 
             cur.execute(

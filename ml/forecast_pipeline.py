@@ -446,6 +446,11 @@ def main() -> int:
         # 7. Call GenerateReorderSuggestions('gbm', 2) & log to audit_log
         # ------------------------------------------------------------------
         cur.execute("CALL GenerateReorderSuggestions(%s, %s)", ("gbm", REVIEW_DAYS))
+        try:
+            while cur.nextset():
+                pass
+        except mysql.connector.Error:
+            pass
         conn.commit()
 
         cur.execute("SELECT COUNT(*) AS cnt FROM ReorderSuggestion WHERE status = 'PENDING'")

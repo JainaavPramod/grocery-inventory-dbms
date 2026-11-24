@@ -9,6 +9,7 @@ const state = {
   activeTab: "tab-panel-1",
   charts: new Map(),
   analyticsCache: null,
+  analyticsLoadSeq: 0,
 };
 
 // ---------------------------------------------------------------------------
@@ -44,6 +45,11 @@ function fmtCurrency(v) {
 function fmtPct(v) {
   if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
   return `${Number(v).toFixed(1)}%`;
+}
+
+function formatTimestamp(ts) {
+  if (!ts) return "—";
+  return String(ts).replace("T", " ").slice(0, 19);
 }
 
 async function apiFetch(url, options = {}) {
@@ -160,11 +166,13 @@ function setupTabs() {
     tab.scrollIntoView({ block: "nearest", inline: "nearest" });
 
     if (targetId === "tab-panel-4") {
-      loadAndRenderAnalytics().then(() => {
-        requestAnimationFrame(() => {
-          state.charts.forEach((chart) => chart.resize());
-        });
-      });
+      loadAndRenderAnalytics()
+        .then(() => {
+          requestAnimationFrame(() => {
+            state.charts.forEach((chart) => chart.resize());
+          });
+        })
+        .catch((err) => showGlobalAlert("error", "Analytics Load Error", err.message));
     }
   }
 
@@ -189,18 +197,29 @@ function setupTabs() {
 // Tab 1: Billing (FEFO) & Inventory
 // ---------------------------------------------------------------------------
 
+function buildProductOptions(selectedId = null) {
+  const batchCounts = new Map();
+  state.stock.forEach((b) => {
+    if (Number(b.days_to_expiry) >= 0 && Number(b.quantity_remaining) > 0) {
+      batchCounts.set(b.product_id, (batchCounts.get(b.product_id) || 0) + 1);
+    }
+  });
+  return state.products
+    .map((p) => {
+      const cnt = batchCounts.get(p.product_id) || 0;
+      const multiTag = cnt >= 2 ? ` | ${cnt} batches` : "";
+      return `<option value="${p.product_id}" ${
+        String(selectedId) === String(p.product_id) ? "selected" : ""
+      }>${escapeHtml(p.name)} (Stock: ${fmtNum(p.usable_stock, 1)} ${escapeHtml(p.unit)} | ${fmtCurrency(p.selling_price)}${multiTag})</option>`;
+    })
+    .join("");
+}
+
 function buildSaleLineRow(defaultProductId = null) {
   const row = document.createElement("div");
   row.className = "line-row";
 
-  const prodOptions = state.products
-    .map(
-      (p) =>
-        `<option value="${p.product_id}" ${
-          Number(defaultProductId) === p.product_id ? "selected" : ""
-        }>${escapeHtml(p.name)} (Stock: ${fmtNum(p.usable_stock, 1)} ${escapeHtml(p.unit)} | ${fmtCurrency(p.selling_price)})</option>`
-    )
-    .join("");
+  const prodOptions = buildProductOptions(defaultProductId);
 
   row.innerHTML = `
     <div class="field">
@@ -233,14 +252,7 @@ function renderSaleLines() {
   } else if (state.products.length) {
     Array.from(container.querySelectorAll(".sale-product")).forEach((sel) => {
       const currentVal = sel.value;
-      sel.innerHTML = state.products
-        .map(
-          (p) =>
-            `<option value="${p.product_id}" ${
-              String(p.product_id) === currentVal ? "selected" : ""
-            }>${escapeHtml(p.name)} (Stock: ${fmtNum(p.usable_stock, 1)} ${escapeHtml(p.unit)} | ${fmtCurrency(p.selling_price)})</option>`
-        )
-        .join("");
+      sel.innerHTML = buildProductOptions(currentVal);
     });
   }
 }
@@ -384,7 +396,7 @@ async function handleSaleSubmit(e) {
     });
 
     document.getElementById("receipt-sale-id").textContent = `#${receipt.sale_id}`;
-    document.getElementById("receipt-meta").textContent = `${receipt.payment_mode} • ${receipt.sold_at} • ${receipt.allocations.length} batch allocation(s)`;
+    document.getElementById("receipt-meta").textContent = `${receipt.payment_mode} • ${formatTimestamp(receipt.sold_at)} • ${receipt.allocations.length} batch allocation(s)`;
     document.getElementById("receipt-total").textContent = fmtCurrency(receipt.total_amount);
 
     document.getElementById("receipt-tbody").innerHTML = receipt.allocations
@@ -710,7 +722,10 @@ function renderPurchaseOrdersTable() {
     )
     .join("");
 
-  if (prevPoItem && selectableItems.some((it) => String(it.po_item_id) === prevPoItem)) {
+  const prevOpen = selectableItems.find(
+    (it) => String(it.po_item_id) === prevPoItem && it.received < it.ordered
+  );
+  if (prevOpen) {
     poItemSelect.value = prevPoItem;
   }
 }
@@ -802,7 +817,7 @@ function renderSuggestionsTable() {
                <button type="button" class="btn btn-approve btn-sm sug-approve-btn" data-id="${s.suggestion_id}">Approve</button>
                <button type="button" class="btn btn-danger-outline btn-sm sug-reject-btn" data-id="${s.suggestion_id}">Reject</button>
              </div>`
-          : `<span class="muted small-text">${escapeHtml(s.decided_at || "Decided")}</span>`;
+          : `<span class="muted small-text">${escapeHtml(formatTimestamp(s.decided_at))}</span>`;
 
       return `
         <tr>
@@ -951,6 +966,7 @@ async function renderForecastSeriesChart(productId, accuracyData) {
           borderWidth: 2.5,
           tension: 0.2,
           pointRadius: 2.5,
+          spanGaps: false,
         },
         {
           label: "GBM Forecast",
@@ -959,6 +975,7 @@ async function renderForecastSeriesChart(productId, accuracyData) {
           borderWidth: 2,
           tension: 0.2,
           pointRadius: 2,
+          spanGaps: false,
         },
         {
           label: "Seasonal Naive",
@@ -968,6 +985,7 @@ async function renderForecastSeriesChart(productId, accuracyData) {
           borderWidth: 2,
           tension: 0.2,
           pointRadius: 1.5,
+          spanGaps: false,
         },
       ],
     },
@@ -1007,21 +1025,22 @@ function renderBacktest(bt) {
   const ai = bt.summary.forecast_abc_weighted;
   const cmp = bt.comparison;
 
+  const fmtDeltaPct = (pct) => (pct === null || pct === undefined ? "N/A" : `${pct}%`);
   const cards = [
     {
       label: "Wastage Quantity",
       val: `${fmtNum(ai.total_wastage_qty, 1)} vs ${fmtNum(fixed.total_wastage_qty, 1)}`,
-      sub: `AI Delta: ${cmp.wastage_qty_delta > 0 ? "+" : ""}${fmtNum(cmp.wastage_qty_delta, 1)} (${cmp.wastage_qty_change_pct}%)`,
+      sub: `AI Delta: ${cmp.wastage_qty_delta > 0 ? "+" : ""}${fmtNum(cmp.wastage_qty_delta, 1)} (${fmtDeltaPct(cmp.wastage_qty_change_pct)})`,
     },
     {
       label: "Wastage Cost (INR)",
       val: `${fmtCurrency(ai.total_wastage_cost_inr)} vs ${fmtCurrency(fixed.total_wastage_cost_inr)}`,
-      sub: `Delta: ${cmp.wastage_cost_delta_inr > 0 ? "+" : ""}${fmtCurrency(cmp.wastage_cost_delta_inr)} (${cmp.wastage_cost_change_pct}%)`,
+      sub: `Delta: ${cmp.wastage_cost_delta_inr > 0 ? "+" : ""}${fmtCurrency(cmp.wastage_cost_delta_inr)} (${fmtDeltaPct(cmp.wastage_cost_change_pct)})`,
     },
     {
       label: "Stock-Out Days",
       val: `${ai.total_stockout_days} vs ${fixed.total_stockout_days} days`,
-      sub: `Unmet demand: ${fmtNum(ai.total_unmet_demand_qty, 1)} vs ${fmtNum(fixed.total_unmet_demand_qty, 1)} (${cmp.stockout_days_change_pct}%)`,
+      sub: `Unmet demand: ${fmtNum(ai.total_unmet_demand_qty, 1)} vs ${fmtNum(fixed.total_unmet_demand_qty, 1)} (${fmtDeltaPct(cmp.stockout_days_change_pct)})`,
     },
     {
       label: "Avg Daily Stock Held",
@@ -1247,11 +1266,11 @@ function renderAuditLog(entries) {
     .map(
       (e) => `
       <tr>
-        <td>${escapeHtml(e.timestamp)}</td>
+        <td>${escapeHtml(formatTimestamp(e.timestamp))}</td>
         <td><code>${escapeHtml(e.actor)}</code></td>
         <td><span class="badge badge-blue">${escapeHtml(e.action)}</span></td>
         <td>${escapeHtml(e.entity)}</td>
-        <td><code>${escapeHtml(e.entity_id)}</code></td>
+        <td><code>${escapeHtml(e.entity_id ?? "—")}</code></td>
         <td class="wrap-cell"><code>${escapeHtml(JSON.stringify(e.details || {}))}</code></td>
       </tr>
     `
@@ -1260,6 +1279,7 @@ function renderAuditLog(entries) {
 }
 
 async function loadAndRenderAnalytics() {
+  const seq = ++state.analyticsLoadSeq;
   populateForecastProductSelect();
   const pid = Number(document.getElementById("forecast-product-select").value) || 4;
 
@@ -1272,9 +1292,11 @@ async function loadAndRenderAnalytics() {
     apiFetch("/api/audit-log?limit=50"),
   ]);
 
+  if (seq !== state.analyticsLoadSeq) return;
   state.analyticsCache = { accuracyData };
 
   await renderForecastSeriesChart(pid, accuracyData);
+  if (seq !== state.analyticsLoadSeq) return;
   renderQuery3(accuracyData);
   renderBacktest(backtestData);
   renderProfitability(profData);
@@ -1322,8 +1344,12 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   document.getElementById("global-alert-close").addEventListener("click", () => hideEl("global-alert"));
   document.getElementById("refresh-all-btn").addEventListener("click", async () => {
-    await loadHealth();
-    await refreshCoreOperationalData();
+    try {
+      await loadHealth();
+      await refreshCoreOperationalData();
+    } catch (err) {
+      showGlobalAlert("error", "Refresh Failed", err.message);
+    }
   });
 
   // Tab 1 listeners
@@ -1353,8 +1379,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("forecast-product-select").addEventListener("change", async (e) => {
     const pid = Number(e.target.value);
     if (!pid) return;
-    const acc = state.analyticsCache?.accuracyData || (await apiFetch("/api/analytics/forecast-accuracy"));
-    await renderForecastSeriesChart(pid, acc);
+    try {
+      const acc = state.analyticsCache?.accuracyData || (await apiFetch("/api/analytics/forecast-accuracy"));
+      await renderForecastSeriesChart(pid, acc);
+    } catch (err) {
+      showGlobalAlert("error", "Forecast Chart Error", err.message);
+    }
   });
 
   try {
