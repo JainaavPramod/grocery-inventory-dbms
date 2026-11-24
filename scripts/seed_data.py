@@ -805,11 +805,15 @@ def run_simulation(
             )
 
             if force_near_expiry_order and days_to_today <= pdata["shelf_life_days"]:
-                # Place an order sized to arrive before today with extra qty so a batch expires in 0-2 days
-                target_delivery_days_ago = max(0, pdata["shelf_life_days"] - 1)
+                # Place an order sized to arrive before today with excess qty so a batch expires in 0-2 days
+                # with remaining stock > forecast demand until expiry (for Sample Query 4 markdown demo).
+                target_delivery_days_ago = min(3, max(1, pdata["shelf_life_days"] - 1))
                 if days_to_today == target_delivery_days_ago + 1:
                     fast_sup = min(pdata["suppliers"], key=lambda s: s["lead_time_days"])
-                    qty_ord = round_qty(max(fast_sup["moq"], pdata["base_daily_qty"] * 2.2), pdata["unit"])
+                    qty_ord = round_qty(
+                        max(fast_sup["moq"], pdata["base_daily_qty"] * (target_delivery_days_ago + 3.2)),
+                        pdata["unit"],
+                    )
                     place_po(pid, fast_sup, qty_ord, sim_date, delivery_offset_override=1)
                     continue
 
