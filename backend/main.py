@@ -12,10 +12,10 @@ import sys
 from pathlib import Path
 from typing import Any, Literal
 
-import mysql.connector
 from fastapi import Body, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from backend.db import (
@@ -26,6 +26,7 @@ from backend.db import (
     mysql_cursor,
     to_jsonable,
 )
+import mysql.connector
 
 app = FastAPI(
     title="Grocery Inventory Management & Analysis API",
@@ -40,6 +41,16 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+if FRONTEND_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
+
+
+@app.get("/", include_in_schema=False)
+def serve_dashboard():
+    """Serve the single-page HTML/JS dashboard without shadowing /api/* or /docs."""
+    return FileResponse(FRONTEND_DIR / "index.html")
 
 
 # ---------------------------------------------------------------------------

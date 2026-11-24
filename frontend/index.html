@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FreshLedger — AI Grocery Inventory &amp; Supply Chain DBMS</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">FL</div>
+        <div>
+          <h1>FreshLedger Inventory &amp; AI Replenishment</h1>
+          <p class="subtitle">Perishable Grocery Supply Chain &bull; MySQL 8 + MongoDB + scikit-learn</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div id="health-pill" class="health-pill health-loading" role="status" aria-live="polite">
+          <span class="health-dot" aria-hidden="true"></span>
+          <span id="health-text">Checking DBs&hellip;</span>
+        </div>
+
+        <div class="actor-control">
+          <label for="actor-select">Actor (Audit Log):</label>
+          <select id="actor-select" name="actor">
+            <option value="manager_priya" selected>Manager (manager_priya)</option>
+            <option value="staff_ravi">Staff (staff_ravi)</option>
+            <option value="owner_vikram">Owner (owner_vikram)</option>
+          </select>
+        </div>
+
+        <button type="button" id="refresh-all-btn" class="btn btn-secondary">Refresh Data</button>
+        <a href="/docs" target="_blank" rel="noopener" class="btn btn-ghost">API Docs</a>
+      </div>
+    </div>
+
+    <nav class="tab-nav-wrap" aria-label="Dashboard sections">
+      <div class="tab-list" role="tablist" aria-label="Operations and analytics tabs">
+        <button type="button" role="tab" id="tab-btn-1" class="tab-btn" aria-selected="true" data-tab="tab-panel-1">
+          1. Billing (FEFO) &amp; Inventory
+        </button>
+        <button type="button" role="tab" id="tab-btn-2" class="tab-btn" aria-selected="false" data-tab="tab-panel-2">
+          2. Procurement &amp; Receiving
+        </button>
+        <button type="button" role="tab" id="tab-btn-3" class="tab-btn" aria-selected="false" data-tab="tab-panel-3">
+          3. AI Replenishment &amp; Approvals
+        </button>
+        <button type="button" role="tab" id="tab-btn-4" class="tab-btn" aria-selected="false" data-tab="tab-panel-4">
+          4. Analytics &amp; Audit
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="main-container">
+    <div id="global-alert" class="alert-banner" role="status" aria-live="polite" hidden>
+      <div class="alert-content">
+        <strong id="global-alert-title"></strong>
+        <span id="global-alert-msg"></span>
+      </div>
+      <button type="button" id="global-alert-close" class="alert-close" aria-label="Dismiss message">&times;</button>
+    </div>
+
+    <!-- =====================================================================
+         TAB 1: Billing (FEFO) & Inventory
+         ===================================================================== -->
+    <section id="tab-panel-1" role="tabpanel" aria-labelledby="tab-btn-1" tabindex="0">
+      <div class="panel-body">
+        <div class="grid-two-asymmetric">
+          <!-- POS Billing Form -->
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2>POS Billing (Atomic FEFO Checkout)</h2>
+                <p class="card-desc">Calls <code>SellProduct()</code> inside a MySQL transaction, splitting across earliest-expiring batches.</p>
+              </div>
+            </div>
+
+            <form id="sale-form" novalidate>
+              <div id="sale-lines" class="line-items-stack"></div>
+
+              <div class="form-row-inline">
+                <button type="button" id="add-sale-line-btn" class="btn btn-secondary">+ Add Cart Item</button>
+                <div class="field-inline">
+                  <label for="sale-payment-mode">Payment Mode</label>
+                  <select id="sale-payment-mode" name="payment_mode" required>
+                    <option value="UPI" selected>UPI</option>
+                    <option value="CASH">CASH</option>
+                    <option value="CARD">CARD</option>
+                  </select>
+                </div>
+                <button type="submit" id="sale-submit-btn" class="btn btn-primary">Complete Sale (FEFO)</button>
+              </div>
+            </form>
+
+            <div id="sale-error-box" class="inline-alert inline-alert-error" role="alert" hidden></div>
+
+            <div id="sale-receipt-box" class="receipt-box" role="status" aria-live="polite" hidden>
+              <div class="receipt-head">
+                <div>
+                  <h3>FEFO Sale Receipt <span id="receipt-sale-id"></span></h3>
+                  <p id="receipt-meta" class="muted"></p>
+                </div>
+                <div class="receipt-total" id="receipt-total"></div>
+              </div>
+              <div class="table-wrapper" tabindex="0" role="region" aria-label="FEFO batch split receipt">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Product</th>
+                      <th>Batch ID</th>
+                      <th>Expiry Date</th>
+                      <th class="num">Qty Deducted</th>
+                      <th class="num">Unit Price</th>
+                      <th class="num">Line Total</th>
+                    </tr>
+                  </thead>
+                  <tbody id="receipt-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </article>
+
+          <!-- Wastage & Nightly Expiry Job -->
+          <div class="stack-col">
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Expiry &amp; Manual Wastage</h2>
+                  <p class="card-desc">Triggers <code>ExpireBatches()</code> cursor job or logs manual <code>SPOILED</code>/<code>DAMAGED</code> write-offs.</p>
+                </div>
+              </div>
+
+              <div class="expiry-action-box">
+                <div>
+                  <strong>Nightly Expiry Event Job</strong>
+                  <p class="muted small-text">Writes off all batches with <code>expiry_date &lt; CURDATE()</code> and remaining stock &gt; 0.</p>
+                </div>
+                <button type="button" id="expire-now-btn" class="btn btn-warning">Run Nightly Expiry Job Now</button>
+              </div>
+              <div id="expire-result-box" class="inline-alert inline-alert-info" role="status" hidden></div>
+
+              <hr class="divider">
+
+              <form id="wastage-form" class="form-grid" novalidate>
+                <div class="field">
+                  <label for="wastage-batch-select">Batch <span aria-hidden="true">*</span></label>
+                  <select id="wastage-batch-select" name="batch_id" required></select>
+                </div>
+                <div class="field-split">
+                  <div class="field">
+                    <label for="wastage-qty">Quantity <span aria-hidden="true">*</span></label>
+                    <input type="number" id="wastage-qty" name="quantity" step="0.01" min="0.01" required placeholder="e.g. 2.5">
+                  </div>
+                  <div class="field">
+                    <label for="wastage-reason">Reason</label>
+                    <select id="wastage-reason" name="reason">
+                      <option value="SPOILED">SPOILED</option>
+                      <option value="DAMAGED">DAMAGED</option>
+                    </select>
+                  </div>
+                </div>
+                <button type="submit" id="wastage-submit-btn" class="btn btn-danger-outline">Log Wastage Write-Off</button>
+              </form>
+              <div id="wastage-feedback-box" class="inline-alert" role="status" hidden></div>
+            </article>
+
+            <!-- Near-Expiry Markdown Candidates -->
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Near-Expiry Markdown Candidates</h2>
+                  <p class="card-desc">Sample Query 4: expiring within 2 days with stock &gt; GBM forecast demand.</p>
+                </div>
+                <span id="markdown-count-badge" class="badge badge-amber">0 batches</span>
+              </div>
+              <div class="table-wrapper compact-table" tabindex="0" role="region" aria-label="Near-expiry markdown candidates">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Batch</th>
+                      <th>Product</th>
+                      <th>Days Left</th>
+                      <th class="num">Remaining</th>
+                      <th class="num">Forecast Demand</th>
+                      <th class="num">Excess Qty</th>
+                    </tr>
+                  </thead>
+                  <tbody id="markdown-tbody"></tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <!-- Active Stock Batches Table -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 id="stock-table-caption">Active Stock Batches (FEFO Order)</h2>
+              <p class="card-desc">From <code>StockView</code>, sorted by <code>expiry_date ASC, batch_id ASC</code>.</p>
+            </div>
+            <div class="header-badges">
+              <span id="stock-count-badge" class="badge badge-neutral">0 active batches</span>
+              <input type="search" id="stock-search" class="search-input" placeholder="Filter product or supplier&hellip;" aria-label="Filter active stock batches">
+            </div>
+          </div>
+          <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="stock-table-caption">
+            <table>
+              <thead>
+                <tr>
+                  <th>Batch ID</th>
+                  <th>Product</th>
+                  <th>Category</th>
+                  <th>Supplier</th>
+                  <th>Grade</th>
+                  <th>Received On</th>
+                  <th>Expiry Date</th>
+                  <th>Days to Expiry</th>
+                  <th class="num">Qty Remaining</th>
+                  <th class="num">Unit Cost</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="stock-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         TAB 2: Procurement & Receiving
+         ===================================================================== -->
+    <section id="tab-panel-2" role="tabpanel" aria-labelledby="tab-btn-2" hidden>
+      <div class="panel-body">
+        <!-- Suppliers Table -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 id="suppliers-table-caption">Suppliers &amp; Food-Safety Licences</h2>
+              <p class="card-desc">Sample Query 5: expired licences highlighted in red; licences expiring within 30 days in amber.</p>
+            </div>
+          </div>
+          <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="suppliers-table-caption">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Supplier Name</th>
+                  <th>Location</th>
+                  <th>Licence No</th>
+                  <th>Valid Until</th>
+                  <th>Licence Status</th>
+                  <th class="num">Lead Time</th>
+                  <th>Account Status</th>
+                </tr>
+              </thead>
+              <tbody id="suppliers-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <div class="grid-two">
+          <!-- Create Purchase Order Form -->
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2>Create Purchase Order</h2>
+                <p class="card-desc">All suppliers are selectable — select the expired-licence supplier to demo <code>trg_po_license_check</code> blocking it.</p>
+              </div>
+            </div>
+
+            <form id="po-form" class="form-grid" novalidate>
+              <div class="field-split">
+                <div class="field">
+                  <label for="po-supplier-select">Supplier <span aria-hidden="true">*</span></label>
+                  <select id="po-supplier-select" name="supplier_id" required></select>
+                </div>
+                <div class="field">
+                  <label for="po-status-select">Initial Status</label>
+                  <select id="po-status-select" name="status">
+                    <option value="SENT" selected>SENT</option>
+                    <option value="DRAFT">DRAFT</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="po-expected-date">Expected Delivery Date (optional; defaults to lead time)</label>
+                <input type="date" id="po-expected-date" name="expected_date">
+              </div>
+
+              <div id="po-lines" class="line-items-stack"></div>
+
+              <div class="form-row-inline">
+                <button type="button" id="add-po-line-btn" class="btn btn-secondary">+ Add PO Line</button>
+                <button type="submit" id="po-submit-btn" class="btn btn-primary">Create Purchase Order</button>
+              </div>
+            </form>
+
+            <div id="po-feedback-box" class="inline-alert" role="status" hidden></div>
+          </article>
+
+          <!-- Goods Receipt & Quality Grading Form -->
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2>Goods Receipt &amp; Quality Grading</h2>
+                <p class="card-desc">Inserts into <code>StockBatch</code>; triggers auto-compute expiry date and update PO status.</p>
+              </div>
+            </div>
+
+            <form id="receipt-form" class="form-grid" novalidate>
+              <div class="field">
+                <label for="receipt-po-item-select">PO Line Item <span aria-hidden="true">*</span></label>
+                <select id="receipt-po-item-select" name="po_item_id" required></select>
+              </div>
+
+              <div class="field-split">
+                <div class="field">
+                  <label for="receipt-qty-accepted">Accepted Qty <span aria-hidden="true">*</span></label>
+                  <input type="number" id="receipt-qty-accepted" name="quantity_received" step="0.01" min="0.01" required placeholder="e.g. 20">
+                </div>
+                <div class="field">
+                  <label for="receipt-qty-rejected">Rejected Qty</label>
+                  <input type="number" id="receipt-qty-rejected" name="quantity_rejected" step="0.01" min="0" value="0">
+                </div>
+              </div>
+
+              <div class="field-split">
+                <div class="field">
+                  <label for="receipt-grade">Quality Grade <span aria-hidden="true">*</span></label>
+                  <select id="receipt-grade" name="quality_grade" required>
+                    <option value="A" selected>Grade A (Prime)</option>
+                    <option value="B">Grade B (Standard)</option>
+                    <option value="C">Grade C (Sub-par)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="receipt-unit-cost">Unit Cost Override (INR, optional)</label>
+                  <input type="number" id="receipt-unit-cost" name="unit_cost" step="0.01" min="0.01" placeholder="Defaults to PO price">
+                </div>
+              </div>
+
+              <button type="submit" id="receipt-submit-btn" class="btn btn-primary">Record Goods Receipt</button>
+            </form>
+
+            <div id="receipt-feedback-box" class="inline-alert" role="status" hidden></div>
+          </article>
+        </div>
+
+        <!-- Purchase Orders Table -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 id="po-table-caption">Purchase Orders &amp; Line Items</h2>
+              <p class="card-desc">Showing recent purchase orders with delivery progress and automatic status updates.</p>
+            </div>
+          </div>
+          <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="po-table-caption">
+            <table>
+              <thead>
+                <tr>
+                  <th>PO ID</th>
+                  <th>Supplier</th>
+                  <th>Order Date</th>
+                  <th>Expected Date</th>
+                  <th>Status</th>
+                  <th class="num">Ordered / Received</th>
+                  <th class="num">Total (INR)</th>
+                  <th>Line Items</th>
+                </tr>
+              </thead>
+              <tbody id="po-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         TAB 3: AI Replenishment & Approvals
+         ===================================================================== -->
+    <section id="tab-panel-3" role="tabpanel" aria-labelledby="tab-btn-3" hidden>
+      <div class="panel-body">
+        <article class="card">
+          <div class="card-header action-bar-header">
+            <div>
+              <h2>Closed-Loop AI Replenishment Pipeline</h2>
+              <p class="card-desc">
+                1) Run ML Forecast Pipeline (<code>gbm</code> + <code>seasonal_naive</code>) &rarr;
+                2) Call <code>GenerateReorderSuggestions('gbm', 2)</code> &rarr;
+                3) Manager approves into atomic Purchase Order.
+              </p>
+            </div>
+            <div class="action-buttons">
+              <button type="button" id="run-forecast-btn" class="btn btn-secondary">
+                <span class="btn-label">Run ML Forecast Pipeline</span>
+              </button>
+              <button type="button" id="regen-suggestions-btn" class="btn btn-primary">
+                <span class="btn-label">Regenerate Reorder Suggestions</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="abc-legend" aria-label="ABC service level safety stock factors">
+            <span><strong>Safety Stock Scaling:</strong></span>
+            <span class="badge badge-a">Class A: 2.0&times; MAE&radic;cover (~95% SL)</span>
+            <span class="badge badge-b">Class B: 1.6&times; MAE&radic;cover (~90% SL)</span>
+            <span class="badge badge-c">Class C: 1.0&times; MAE&radic;cover (~80% SL)</span>
+          </div>
+
+          <div id="ai-pipeline-status" class="inline-alert" role="status" hidden></div>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 id="suggestions-table-caption">Reorder Suggestions</h2>
+              <p class="card-desc">MOQ-rounded quantities computed inside MySQL from forecasts, usable stock, on-order qty, and ABC safety factor.</p>
+            </div>
+            <span id="suggestions-count-badge" class="badge badge-neutral">0 pending</span>
+          </div>
+
+          <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="suggestions-table-caption">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Product</th>
+                  <th>ABC / XYZ</th>
+                  <th class="num">Safety Factor</th>
+                  <th class="num">Forecast Cover</th>
+                  <th class="num">Usable Stock</th>
+                  <th class="num">Suggested Qty (MOQ)</th>
+                  <th>Proposed Supplier</th>
+                  <th>Status</th>
+                  <th>Linked PO</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="suggestions-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         TAB 4: Analytics & Audit
+         ===================================================================== -->
+    <section id="tab-panel-4" role="tabpanel" aria-labelledby="tab-btn-4" hidden>
+      <div class="panel-body">
+        <!-- 1. Forecast vs Actuals -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Forecast vs. Actuals (28d History + 14d Forecast)</h2>
+              <p class="card-desc">Comparing <code>gbm</code> vs. <code>seasonal_naive</code> baseline stored in <code>DemandForecast</code>.</p>
+            </div>
+            <div class="field-inline">
+              <label for="forecast-product-select">Product</label>
+              <select id="forecast-product-select"></select>
+            </div>
+          </div>
+
+          <div class="kpi-strip" id="forecast-kpi-strip"></div>
+
+          <div class="chart-container chart-tall">
+            <canvas id="chart-forecast-series" aria-label="Forecast vs Actuals line chart"></canvas>
+          </div>
+
+          <div class="subpanel">
+            <h3>Sample Query 3 — Products Where GBM Does Not Beat Seasonal-Naive Baseline</h3>
+            <div id="query3-container" class="chip-list"></div>
+          </div>
+        </article>
+
+        <!-- 2. Policy Backtest Comparison -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Policy Backtest Comparison (28-Day Held-Out Replay)</h2>
+              <p class="card-desc">Fixed Reorder-Level vs. Forecast-Driven ABC-Weighted Replenishment (<code>docs/backtest_results.json</code>).</p>
+            </div>
+          </div>
+
+          <div class="kpi-grid-4" id="backtest-kpi-grid"></div>
+
+          <div class="grid-two">
+            <div class="chart-box">
+              <h3>Wastage Qty &amp; Avg Daily Stock (Units)</h3>
+              <div class="chart-container">
+                <canvas id="chart-backtest-units" aria-label="Backtest units comparison chart"></canvas>
+              </div>
+            </div>
+            <div class="chart-box">
+              <h3>Stock-Out Days &amp; Unmet Demand (Service Reliability)</h3>
+              <div class="chart-container">
+                <canvas id="chart-backtest-service" aria-label="Backtest stock-out and unmet demand chart"></canvas>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- 3. Net Profit vs Wastage -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 id="profit-table-caption">Net Profit vs. Wastage &amp; Rejects (ProductProfitView)</h2>
+              <p class="card-desc">Sample Query 7 highlights Class A products whose net margin is below the store average.</p>
+            </div>
+            <span id="store-margin-badge" class="badge badge-neutral">Store Margin: &mdash;</span>
+          </div>
+
+          <div id="query7-alert" class="inline-alert inline-alert-warn" hidden></div>
+
+          <div class="chart-container chart-tall">
+            <canvas id="chart-profit-wastage" aria-label="Net profit vs wastage cost bar chart"></canvas>
+          </div>
+
+          <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="profit-table-caption">
+            <table>
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>ABC / XYZ</th>
+                  <th class="num">Revenue</th>
+                  <th class="num">COGS</th>
+                  <th class="num">Waste Cost</th>
+                  <th class="num">Reject Cost</th>
+                  <th class="num">Net Profit</th>
+                  <th class="num">Net Margin %</th>
+                </tr>
+              </thead>
+              <tbody id="profit-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <!-- 4. ABC-XYZ Matrix & Sample Query 6 -->
+        <div class="grid-two">
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2>ABC&ndash;XYZ Classification Matrix</h2>
+                <p class="card-desc">ABC = 90-day revenue share (80/15/5%); XYZ = demand CV (&lt;0.5 / 0.5&ndash;1.0 / &gt;1.0).</p>
+              </div>
+            </div>
+            <div id="abc-xyz-matrix" class="matrix-grid"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 id="xyz-table-caption">Sample Query 6 — Wastage Cost by XYZ Class</h2>
+                <p class="card-desc">Measures whether erratic demand (Z) drives higher wastage as % of revenue.</p>
+              </div>
+            </div>
+            <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="xyz-table-caption">
+              <table>
+                <thead>
+                  <tr>
+                    <th>XYZ Class</th>
+                    <th class="num">Products</th>
+                    <th class="num">Waste Cost (INR)</th>
+                    <th class="num">Revenue (INR)</th>
+                    <th class="num">Waste % of Revenue</th>
+                  </tr>
+                </thead>
+                <tbody id="xyz-wastage-tbody"></tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+
+        <!-- 5. Supplier Scorecard & Mandi Price Benchmark -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 id="scorecard-table-caption">Supplier Scorecard &amp; Mandi Price Benchmark (MySQL + MongoDB)</h2>
+              <p class="card-desc">Joins MySQL <code>SupplierScoreView</code> &amp; wastage % with MongoDB <code>market_prices</code> modal rates.</p>
+            </div>
+          </div>
+          <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="scorecard-table-caption">
+            <table>
+              <thead>
+                <tr>
+                  <th>Supplier</th>
+                  <th>Product</th>
+                  <th class="num">Grade A %</th>
+                  <th class="num">Rejection %</th>
+                  <th class="num">On-Time %</th>
+                  <th class="num">Effective Cost</th>
+                  <th class="num">Score</th>
+                  <th class="num">Wastage %</th>
+                  <th class="num">Mandi Modal</th>
+                  <th class="num">% vs. Mandi</th>
+                </tr>
+              </thead>
+              <tbody id="scorecard-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <!-- 6. MongoDB Audit Log -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 id="audit-table-caption">MongoDB Audit Log (Latest 50 Actions)</h2>
+              <p class="card-desc">Append-only trail from <code>grocery_nosql.audit_log</code> recording actor, action, and payload.</p>
+            </div>
+            <span id="audit-count-badge" class="badge badge-neutral">0 entries</span>
+          </div>
+          <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="audit-table-caption">
+            <table>
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Actor</th>
+                  <th>Action</th>
+                  <th>Entity</th>
+                  <th>Entity ID</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

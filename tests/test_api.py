@@ -315,3 +315,20 @@ def test_suggestion_approve_atomic():
     r_gen = client.post("/api/suggestions/generate", json={"model": "gbm", "review_days": 2, "actor": "pytest_runner"})
     assert r_gen.status_code == 200
     assert r_gen.json()["pending_count"] > 0
+
+
+def test_frontend_static_routes():
+    r_root = client.get("/")
+    assert r_root.status_code == 200
+    assert "text/html" in r_root.headers.get("content-type", "")
+    assert "/static/styles.css" in r_root.text
+    assert "/static/app.js" in r_root.text
+
+    r_css = client.get("/static/styles.css")
+    assert r_css.status_code == 200
+
+    r_js = client.get("/static/app.js")
+    assert r_js.status_code == 200
+
+    r_docs = client.get("/docs")
+    assert r_docs.status_code == 200
