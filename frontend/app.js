@@ -1119,7 +1119,7 @@ function renderProfitability(prof) {
     showInlineAlert(
       "query7-alert",
       "warn",
-      `Sample Query 7 — Class A products below store avg net margin (${fmtPct(avgMargin)}): ` +
+      `Class A Margin Leakage — High-revenue products below store avg net margin (${fmtPct(avgMargin)}): ` +
         below.map((b) => `${b.product_name} (${fmtPct(b.net_margin_pct)}, Waste ${fmtCurrency(b.waste_cost)})`).join(" | ")
     );
   } else {

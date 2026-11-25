@@ -126,7 +126,7 @@ SUPPLIERS = [
         "name": "Deccan Greens & Organics",
         "location": "Hoskote, Bengaluru Rural",
         "license_no": "FSSAI-KA-2025-3319",
-        "license_offset_days": 11,   # Expiring within 15 days (Sample Query 5)
+        "license_offset_days": 11,   # Expiring within 15 days (compliance monitoring)
         "lead_time_days": 1,
         "status": "ACTIVE",
         "grade_probs": (0.48, 0.37, 0.15),
@@ -165,7 +165,7 @@ SUPPLIERS = [
         "name": "Sri Lakshmi Agro Exports",
         "location": "Yeshwanthpur APMC, Bengaluru",
         "license_no": "FSSAI-KA-2024-9901",
-        "license_offset_days": -18,  # Already expired (trg_po_license_check demo)
+        "license_offset_days": -18,  # Already expired (trg_po_license_check guard test)
         "lead_time_days": 3,
         "status": "ACTIVE",
         "grade_probs": (0.50, 0.35, 0.15),
@@ -402,7 +402,7 @@ def populate_market_prices(mongo_db, products_by_id: dict, today: datetime.date,
 
 
 def choose_supplier_for_order(pdata: dict, rng: np.random.Generator) -> dict:
-    """Pick an active supplier for a product, favoring primary source so Sample Query 1 has a clear winner."""
+    """Pick an active supplier for a product, favoring primary source."""
     sups = pdata["suppliers"]
     if len(sups) == 1:
         return sups[0]
@@ -690,7 +690,7 @@ def run_simulation(
             if avail <= 0:
                 continue
 
-            # For near-expiry markdown demo: keep excess stock on a few batches in the last 2 days
+            # For near-expiry markdown candidates: keep excess stock on a few batches in the last 2 days
             # by gently throttling sales on 3 specific products on days -2..-1 if needed,
             # while still letting them sell some units.
             if rng.random() > pdata["active_prob"]:
@@ -807,9 +807,9 @@ def run_simulation(
             if pdata["xyz_hint"] == "Z":
                 buffer_mult = 1.45
 
-            # Special end-of-simulation engineering (days -5 to 0) for live demos:
+            # Special end-of-simulation state (days -5 to 0):
             # 1) Guarantee batches expiring within 0-2 days with excess stock
-            # 2) Guarantee 2+ active batches for several products (FEFO split demo)
+            # 2) Guarantee 2+ active batches for several products (FEFO multi-batch allocation verification)
             force_near_expiry_order = (
                 days_to_today in (2, 3, 4)
                 and pdata["name"] in ("Alphonso Mango", "Robusta Banana", "Spinach", "Coriander")
@@ -823,7 +823,7 @@ def run_simulation(
 
             if force_near_expiry_order and days_to_today <= pdata["shelf_life_days"]:
                 # Place an order sized to arrive before today with excess qty so a batch expires in 0-2 days
-                # with remaining stock > forecast demand until expiry (for Sample Query 4 markdown demo).
+                # with remaining stock > forecast demand until expiry (for near-expiry markdown alerts).
                 target_delivery_days_ago = min(3, max(1, pdata["shelf_life_days"] - 1))
                 if days_to_today == target_delivery_days_ago + 1:
                     fast_sup = min(pdata["suppliers"], key=lambda s: s["lead_time_days"])
@@ -1026,9 +1026,9 @@ def print_verification_report(cur, mongo_db) -> None:
         """,
     )
 
-    # 4. Sample Queries 1, 2, 5, 6, 7 from Section 5.9
+    # 4. Operational Analysis Queries
     print_query(
-        "Sample Query 1 — Best-selling source for 'Coriander'",
+        "Best-selling supplier source for 'Coriander'",
         """
         SELECT supplier_name, SUM(quantity) AS sold
         FROM SaleDetailView
@@ -1040,7 +1040,7 @@ def print_verification_report(cur, mongo_db) -> None:
     )
 
     print_query(
-        "Sample Query 2 — Wastage % per supplier",
+        "Supplier Wastage Analysis — Wastage % per supplier",
         """
         SELECT sup.name,
                ROUND(100 * SUM(w.quantity) / SUM(sb.quantity_received), 1) AS wastage_pct
@@ -1056,7 +1056,7 @@ def print_verification_report(cur, mongo_db) -> None:
     )
 
     print_query(
-        "Sample Query 5 — Suppliers whose licence expires within 30 days",
+        "Licence Expiration Warning — Suppliers expiring within 30 days",
         """
         SELECT name, license_valid_until
         FROM Supplier
@@ -1065,7 +1065,7 @@ def print_verification_report(cur, mongo_db) -> None:
     )
 
     print_query(
-        "Sample Query 6 — Wastage cost as % of revenue by XYZ class",
+        "Demand Variability Wastage — Wastage cost as % of revenue by XYZ class",
         """
         SELECT pc.xyz_class,
                COUNT(*) AS products,
@@ -1078,7 +1078,7 @@ def print_verification_report(cur, mongo_db) -> None:
     )
 
     print_query(
-        "Sample Query 7 — Class A products below store average net margin",
+        "Class A Margin Leakage — High-revenue products below store average net margin",
         """
         SELECT pp.product_name, pp.revenue, pp.net_profit, pp.net_margin_pct
         FROM ProductProfitView pp

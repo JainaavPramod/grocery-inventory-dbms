@@ -1034,7 +1034,7 @@ def run_forecast_pipeline():
 
 @app.get("/api/analytics/supplier-scorecard")
 def analytics_supplier_scorecard():
-    """Join MySQL SupplierScoreView + Sample Query 2 wastage with MongoDB market_prices."""
+    """Join MySQL SupplierScoreView + supplier wastage metrics with MongoDB market_prices."""
     with mysql_cursor() as (_conn, cur):
         cur.execute("SELECT CURDATE() AS curdate")
         curdate = cur.fetchone()["curdate"].isoformat()
@@ -1054,7 +1054,7 @@ def analytics_supplier_scorecard():
         )
         scorecard_rows = cur.fetchall()
 
-        # Sample Query 2: Wastage % per supplier
+        # Supplier Wastage Analysis: Wastage % per supplier
         cur.execute(
             """
             SELECT sup.supplier_id, sup.name AS supplier_name,
@@ -1135,7 +1135,7 @@ def analytics_supplier_scorecard():
 
 @app.get("/api/analytics/abc-xyz")
 def analytics_abc_xyz():
-    """Return full ProductClassView and Sample Query 6 wastage % of revenue by XYZ class."""
+    """Return full ProductClassView and demand variability wastage % of revenue by XYZ class."""
     with mysql_cursor() as (_conn, cur):
         cur.execute(
             """
@@ -1149,7 +1149,7 @@ def analytics_abc_xyz():
         )
         products = cur.fetchall()
 
-        # Sample Query 6: Wastage cost as % of revenue by XYZ class
+        # Demand Variability Analysis: Wastage cost as % of revenue by XYZ class
         cur.execute(
             """
             SELECT pc.xyz_class,
@@ -1175,7 +1175,7 @@ def analytics_abc_xyz():
 
 @app.get("/api/analytics/profitability")
 def analytics_profitability():
-    """Return full ProductProfitView and Sample Query 7 Class A products below average net margin."""
+    """Return full ProductProfitView and Class A margin leakage products below average net margin."""
     with mysql_cursor() as (_conn, cur):
         cur.execute(
             """
@@ -1204,7 +1204,7 @@ def analytics_profitability():
         )
         store_summary = cur.fetchone()
 
-        # Sample Query 7: Class A products whose net margin is below the store average
+        # Margin Leakage Analysis: Class A products whose net margin is below the store average
         cur.execute(
             """
             SELECT pp.product_id, pp.product_name, pp.category,
@@ -1233,7 +1233,7 @@ def analytics_profitability():
 
 @app.get("/api/analytics/forecast-accuracy")
 def analytics_forecast_accuracy():
-    """Return ForecastAccuracyView, Sample Query 3 (gbm >= seasonal_naive), and MongoDB forecast_runs."""
+    """Return ForecastAccuracyView, baseline comparison audit (gbm >= seasonal_naive), and MongoDB forecast_runs."""
     with mysql_cursor() as (_conn, cur):
         cur.execute(
             """
@@ -1246,7 +1246,7 @@ def analytics_forecast_accuracy():
         )
         accuracy_rows = cur.fetchall()
 
-        # Sample Query 3: Products where gbm does NOT beat seasonal_naive
+        # Baseline Comparison Audit: Products where gbm does NOT beat seasonal_naive
         cur.execute(
             """
             SELECT g.product_id, p.name AS product_name, p.category,
@@ -1378,7 +1378,7 @@ def analytics_forecast_series(product_id: int):
 
 @app.get("/api/analytics/markdown-candidates")
 def analytics_markdown_candidates():
-    """Sample Query 4: batches expiring within 2 days with stock > GBM forecast until expiry."""
+    """Near-Expiry Clearance Alerts: batches expiring within 2 days with stock > GBM forecast until expiry."""
     with mysql_cursor() as (_conn, cur):
         cur.execute(
             """

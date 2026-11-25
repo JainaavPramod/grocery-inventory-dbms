@@ -175,7 +175,7 @@
               <div class="card-header">
                 <div>
                   <h2>Near-Expiry Markdown Candidates</h2>
-                  <p class="card-desc">Sample Query 4: expiring within 2 days with stock &gt; GBM forecast demand.</p>
+                  <p class="card-desc">Batches expiring within 2 days holding inventory in excess of forecast demand.</p>
                 </div>
                 <span id="markdown-count-badge" class="badge badge-amber">0 batches</span>
               </div>
@@ -244,7 +244,7 @@
           <div class="card-header">
             <div>
               <h2 id="suppliers-table-caption">Suppliers &amp; Food-Safety Licences</h2>
-              <p class="card-desc">Sample Query 5: expired licences highlighted in red; licences expiring within 30 days in amber.</p>
+              <p class="card-desc">Compliance monitoring: expired licences highlighted in red; licences expiring within 30 days in amber.</p>
             </div>
           </div>
           <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="suppliers-table-caption">
@@ -272,7 +272,7 @@
             <div class="card-header">
               <div>
                 <h2>Create Purchase Order</h2>
-                <p class="card-desc">All suppliers are selectable — select the expired-licence supplier to demo <code>trg_po_license_check</code> blocking it.</p>
+                <p class="card-desc">Compliance enforcement: purchase orders to expired or suspended suppliers are blocked by <code>trg_po_license_check</code>.</p>
               </div>
             </div>
 
@@ -477,7 +477,7 @@
           </div>
 
           <div class="subpanel">
-            <h3>Sample Query 3 — Products Where GBM Does Not Beat Seasonal-Naive Baseline</h3>
+            <h3>Baseline Comparison Audit — Products Where GBM Does Not Beat Seasonal-Naive</h3>
             <div id="query3-container" class="chip-list"></div>
           </div>
         </article>
@@ -514,7 +514,7 @@
           <div class="card-header">
             <div>
               <h2 id="profit-table-caption">Net Profit vs. Wastage &amp; Rejects (ProductProfitView)</h2>
-              <p class="card-desc">Sample Query 7 highlights Class A products whose net margin is below the store average.</p>
+              <p class="card-desc">Class A margin leakage audit: highlights high-revenue products whose net margin is below the store average.</p>
             </div>
             <span id="store-margin-badge" class="badge badge-neutral">Store Margin: &mdash;</span>
           </div>
@@ -544,7 +544,7 @@
           </div>
         </article>
 
-        <!-- 4. ABC-XYZ Matrix & Sample Query 6 -->
+        <!-- 4. ABC-XYZ Matrix & Demand Variability Wastage Breakdown -->
         <div class="grid-two">
           <article class="card">
             <div class="card-header">
@@ -559,7 +559,7 @@
           <article class="card">
             <div class="card-header">
               <div>
-                <h2 id="xyz-table-caption">Sample Query 6 — Wastage Cost by XYZ Class</h2>
+                <h2 id="xyz-table-caption">Demand Variability Wastage Breakdown by XYZ Class</h2>
                 <p class="card-desc">Measures whether erratic demand (Z) drives higher wastage as % of revenue.</p>
               </div>
             </div>

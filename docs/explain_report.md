@@ -1,4 +1,4 @@
-# Section 5.8 — MySQL Indexing & EXPLAIN Benchmark Report
+# MySQL Indexing & EXPLAIN Benchmark Report
 
 Generated on: `2026-11-25 00:50:24` against `grocery_db` (live seeded dataset).
 
@@ -90,7 +90,7 @@ GROUP BY poi.product_id, DATE(s.sold_at)
 
 </details>
 
-#### AFTER (Indexed `grocery_db` — Section 5.8 Indexes)
+#### AFTER (Indexed `grocery_db` — Secondary Indexes Applied)
 
 | id | select_type | table | type | possible_keys | key | key_len | ref | rows | filtered | Extra |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -129,7 +129,7 @@ GROUP BY poi.product_id, DATE(s.sold_at)
 
 ### Q2: 90-Day Windowed Daily Sales Aggregation (idx_sale_sold_at / ProductClassView)
 
-Range-filtered daily sales aggregation over the last 90 days (demonstrates `idx_sale_sold_at` range scan driving `SaleItem` join).
+Range-filtered daily sales aggregation over the last 90 days (validates `idx_sale_sold_at` range scan driving `SaleItem` join).
 
 ```sql
 SELECT poi.product_id, DATE(s.sold_at) AS sale_date,
@@ -170,7 +170,7 @@ GROUP BY poi.product_id, DATE(s.sold_at)
 
 </details>
 
-#### AFTER (Indexed `grocery_db` — Section 5.8 Indexes)
+#### AFTER (Indexed `grocery_db` — Secondary Indexes Applied)
 
 | id | select_type | table | type | possible_keys | key | key_len | ref | rows | filtered | Extra |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -201,7 +201,7 @@ GROUP BY poi.product_id, DATE(s.sold_at)
 
 ### Q3: FEFO StockBatch Lookup (SellProduct Cursor Query)
 
-Hot-path FEFO allocation query inside `SellProduct` for Tomato (`product_id = 4`), demonstrating `idx_poi_product`, `idx_stockbatch_po_item`, and `idx_stockbatch_expiry_remaining`.
+Hot-path FEFO allocation query inside `SellProduct` for Tomato (`product_id = 4`), verifying `idx_poi_product`, `idx_stockbatch_po_item`, and `idx_stockbatch_expiry_remaining`.
 
 ```sql
 SELECT sb.batch_id, sb.quantity_remaining
@@ -234,7 +234,7 @@ ORDER BY sb.expiry_date, sb.batch_id
 
 </details>
 
-#### AFTER (Indexed `grocery_db` — Section 5.8 Indexes)
+#### AFTER (Indexed `grocery_db` — Secondary Indexes Applied)
 
 | id | select_type | table | type | possible_keys | key | key_len | ref | rows | filtered | Extra |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -256,11 +256,11 @@ ORDER BY sb.expiry_date, sb.batch_id
 
 ---
 
-## 3. Viva Summary — Why These Indexes Matter
+## 3. Performance Summary — Why These Indexes Matter
 
 1. **Eliminating `ALL` Table Scans on `SaleItem` & `Sale` (`Q1` & `Q2`):**
    - Without secondary indexes, MySQL starts with a full table scan (`type = ALL`) on all 13,850+ rows of `SaleItem` in both `Q1` and `Q2` (`cost=30,494` for `Q1`, `cost=15,952` for `Q2`).
-   - With Section 5.8 indexes on `Q1` (`DailyProductSalesView`), MySQL drives the join from the tiny `Product` table (`20` rows) via `idx_poi_product` (`ref`), `idx_stockbatch_po_item` (`ref`, `Using index`), and `idx_saleitem_batch` (`ref`), cutting optimizer cost by ~62% and execution time significantly.
+   - With secondary indexes on `Q1` (`DailyProductSalesView`), MySQL drives the join from the tiny `Product` table (`20` rows) via `idx_poi_product` (`ref`), `idx_stockbatch_po_item` (`ref`, `Using index`), and `idx_saleitem_batch` (`ref`), cutting optimizer cost by ~62% and execution time significantly.
    - On `Q2` (90-day windowed aggregation used by `ProductClassView`), `idx_sale_sold_at` enables an index **`range`** scan on `Sale` (cutting `Sale` rows examined to only the last 90 days) followed by **`ref`** lookups into `SaleItem` via `idx_saleitem_sale`, avoiding scanning older sales altogether.
 2. **Fast FEFO Batch Selection Under Row Locking (`Q3`):**
    - Every POS checkout line runs `SellProduct`, which queries active batches (`quantity_remaining > 0 AND expiry_date >= CURDATE()`) ordered by `(expiry_date, batch_id)`.
