@@ -30,6 +30,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -583,14 +587,119 @@ select {
   margin: 0.25rem 0;
 }
 
+.section-subhead h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.sql-box {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.sql-box code {
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+  border-radius: 0;
+}
+
 /* Tables (sticky headers per modern-web-guidance) */
 .table-wrapper {
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: auto;
   max-inline-size: 100%;
   max-block-size: min(460px, 68vh);
   border: 1px solid var(--border);
   border-radius: 8px;
   container-type: inline-size;
+}
+
+/* Reorder suggestions table specific layout to prevent clipping */
+.suggestions-table {
+  width: 100%;
+  font-size: 0.8125rem;
+}
+
+.suggestions-table th,
+.suggestions-table td {
+  padding: 0.45rem 0.5rem;
+}
+
+.suggestions-table .cell-product {
+  white-space: normal;
+  min-width: 120px;
+  max-width: 170px;
+  line-height: 1.25;
+}
+
+.suggestions-table .cell-class {
+  white-space: nowrap;
+}
+
+.suggestions-table .cell-supplier {
+  white-space: normal;
+  min-width: 110px;
+  max-width: 160px;
+  line-height: 1.25;
+}
+
+.suggestions-table .cell-suggested {
+  white-space: normal;
+  line-height: 1.2;
+}
+
+.suggestions-table .moq-hint {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: normal;
+}
+
+.suggestions-table .lead-hint {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.suggestions-table .unit-text {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+}
+
+.suggestions-table .cell-po {
+  white-space: nowrap;
+}
+
+.suggestions-table .actions-col {
+  white-space: nowrap;
+  min-width: 135px;
+  text-align: right;
+}
+
+.suggestions-table .action-group {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.suggestions-table .btn-sm {
+  min-height: 28px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .compact-table {

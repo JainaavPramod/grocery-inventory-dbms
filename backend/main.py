@@ -90,7 +90,7 @@ class PurchaseOrderCreate(BaseModel):
     expected_date: datetime.date | None = None
     status: Literal["DRAFT", "SENT"] = "SENT"
     items: list[PurchaseOrderItemCreate] = Field(..., min_length=1)
-    actor: str = "manager_priya"
+    actor: str = "Manager"
 
 
 class ReceiptCreate(BaseModel):
@@ -101,7 +101,7 @@ class ReceiptCreate(BaseModel):
     quantity_rejected: float = Field(default=0.0, ge=0)
     unit_cost: float | None = Field(default=None, gt=0)
     quality_grade: Literal["A", "B", "C"] = "A"
-    actor: str = "staff_ravi"
+    actor: str = "Staff"
 
 
 class SaleLineCreate(BaseModel):
@@ -112,7 +112,7 @@ class SaleLineCreate(BaseModel):
 
 class SaleCreate(BaseModel):
     payment_mode: Literal["CASH", "UPI", "CARD"] = "UPI"
-    actor: str = "staff_ravi"
+    actor: str = "Staff"
     items: list[SaleLineCreate] = Field(..., min_length=1)
 
 
@@ -120,17 +120,17 @@ class WastageCreate(BaseModel):
     batch_id: int
     quantity: float = Field(..., gt=0)
     reason: Literal["SPOILED", "DAMAGED"] = "SPOILED"
-    actor: str = "staff_ravi"
+    actor: str = "Staff"
 
 
 class ActorBody(BaseModel):
-    actor: str = "manager_priya"
+    actor: str = "Manager"
 
 
 class GenerateSuggestionsRequest(BaseModel):
     model: str = "gbm"
     review_days: int = Field(default=2, ge=1, le=30)
-    actor: str = "manager_priya"
+    actor: str = "Manager"
 
 
 # ---------------------------------------------------------------------------

@@ -17,7 +17,7 @@ const state = {
 // ---------------------------------------------------------------------------
 
 function getActor() {
-  return document.getElementById("actor-select").value || "manager_priya";
+  return document.getElementById("actor-select").value || "Manager";
 }
 
 function escapeHtml(val) {
@@ -73,11 +73,24 @@ async function apiFetch(url, options = {}) {
   return body;
 }
 
+function hideGlobalAlert() {
+  const banner = document.getElementById("global-alert");
+  banner.hidden = true;
+  banner.className = "alert-banner";
+  document.getElementById("global-alert-title").textContent = "";
+  document.getElementById("global-alert-msg").textContent = "";
+}
+
 function showGlobalAlert(type, title, msg) {
+  const cleanMsg = String(msg ?? "").trim();
+  if (!cleanMsg) {
+    hideGlobalAlert();
+    return;
+  }
   const banner = document.getElementById("global-alert");
   banner.className = `alert-banner alert-${type}`;
   document.getElementById("global-alert-title").textContent = title ? `${title}: ` : "";
-  document.getElementById("global-alert-msg").textContent = msg;
+  document.getElementById("global-alert-msg").textContent = cleanMsg;
   banner.hidden = false;
 }
 
@@ -89,6 +102,10 @@ function showInlineAlert(elId, type, msg) {
 }
 
 function hideEl(elId) {
+  if (elId === "global-alert") {
+    hideGlobalAlert();
+    return;
+  }
   document.getElementById(elId).hidden = true;
 }
 
@@ -425,23 +442,25 @@ async function handleSaleSubmit(e) {
 
 async function handleExpireNow() {
   const btn = document.getElementById("expire-now-btn");
-  setButtonLoading(btn, true, "Expiring Batches...");
+  setButtonLoading(btn, true, "Clearing Expired Stock...");
   hideEl("expire-result-box");
   try {
     const res = await apiFetch("/api/wastage/expire-now", {
       method: "POST",
       body: JSON.stringify({ actor: getActor() }),
     });
-    const msg =
-      res.newly_expired_batches > 0
-        ? `Expired ${res.newly_expired_batches} batch(es): ${res.batches
-            .map((b) => `#${b.batch_id} ${b.product_name} (${fmtNum(b.expired_qty, 1)})`)
-            .join(", ")}`
-        : "ExpireBatches() ran cleanly — 0 expired batches with remaining stock.";
-    showInlineAlert("expire-result-box", "info", msg);
+    const hasExpired = res.newly_expired_batches > 0;
+    const msg = hasExpired
+      ? `Cleared ${res.newly_expired_batches} expired batch(es) to WastageLog: ${res.batches
+          .map((b) => `#${b.batch_id} ${b.product_name} (${fmtNum(b.expired_qty, 1)})`)
+          .join(", ")}`
+      : "No expired batches found — all active batches have expiry_date >= today.";
     await refreshCoreOperationalData();
+    showInlineAlert("expire-result-box", hasExpired ? "success" : "info", msg);
+    showGlobalAlert(hasExpired ? "success" : "info", "Expired Stock Cleanup", msg);
   } catch (err) {
     showInlineAlert("expire-result-box", "error", err.message);
+    showGlobalAlert("error", "Expired Stock Cleanup Failed", err.message);
   } finally {
     setButtonLoading(btn, false);
   }
@@ -644,11 +663,25 @@ async function handlePoSubmit(e) {
       "success",
       `Purchase Order #${po.po_id} created (${po.status}) for expected date ${po.expected_date}.`
     );
+    document.getElementById("po-expected-date").value = "";
     await refreshCoreOperationalData();
+    await refreshPoLinesForSelectedSupplier();
   } catch (err) {
     showInlineAlert("po-feedback-box", "error", `Trigger Blocked PO Creation: ${err.message}`);
   } finally {
     setButtonLoading(btn, false);
+  }
+}
+
+function updateReceiptRemainingHint() {
+  const poItemSelect = document.getElementById("receipt-po-item-select");
+  const qtyInput = document.getElementById("receipt-qty-accepted");
+  if (!poItemSelect || !qtyInput) return;
+  const opt = poItemSelect.selectedOptions[0];
+  if (opt && opt.dataset.remaining) {
+    qtyInput.placeholder = `Remaining: ${opt.dataset.remaining} ${opt.dataset.unit || ""}`;
+  } else {
+    qtyInput.placeholder = "e.g. 20";
   }
 }
 
@@ -659,7 +692,8 @@ function renderPurchaseOrdersTable() {
 
   if (!state.purchaseOrders.length) {
     tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">No purchase orders found.</td></tr>`;
-    poItemSelect.innerHTML = `<option value="">No PO items</option>`;
+    poItemSelect.innerHTML = `<option value="">No open PO items to receive</option>`;
+    updateReceiptRemainingHint();
     return;
   }
 
@@ -676,7 +710,8 @@ function renderPurchaseOrdersTable() {
 
       const itemsSummary = (po.items || [])
         .map((it) => {
-          if (po.status !== "CANCELLED") {
+          const rem = Math.max(0, it.quantity_ordered - it.quantity_received);
+          if (po.status !== "CANCELLED" && po.status !== "RECEIVED" && rem > 0) {
             selectableItems.push({
               po_item_id: it.po_item_id,
               po_id: po.po_id,
@@ -686,6 +721,7 @@ function renderPurchaseOrdersTable() {
               unit: it.unit,
               ordered: it.quantity_ordered,
               received: it.quantity_received,
+              remaining: rem,
             });
           }
           return `#${it.po_item_id} ${escapeHtml(it.product_name)} (${fmtNum(it.quantity_received, 1)}/${fmtNum(it.quantity_ordered, 1)} ${escapeHtml(it.unit)})`;
@@ -707,27 +743,28 @@ function renderPurchaseOrdersTable() {
     })
     .join("");
 
-  // Prefer open/pending PO items first in receipt selector
-  selectableItems.sort((a, b) => {
-    const aOpen = a.received < a.ordered ? 0 : 1;
-    const bOpen = b.received < b.ordered ? 0 : 1;
-    if (aOpen !== bOpen) return aOpen - bOpen;
-    return b.po_id - a.po_id;
-  });
+  // Sort open PO items with newest PO first
+  selectableItems.sort((a, b) => b.po_id - a.po_id || a.po_item_id - b.po_item_id);
 
-  poItemSelect.innerHTML = selectableItems
-    .map(
-      (it) =>
-        `<option value="${it.po_item_id}">PO #${it.po_id} (${escapeHtml(it.po_status)}) • ${escapeHtml(it.product_name)} — ${fmtNum(it.received, 1)}/${fmtNum(it.ordered, 1)} ${escapeHtml(it.unit)} (${escapeHtml(it.supplier_name)})</option>`
-    )
-    .join("");
+  if (!selectableItems.length) {
+    poItemSelect.innerHTML = `<option value="">No open PO items to receive</option>`;
+  } else {
+    poItemSelect.innerHTML = selectableItems
+      .map(
+        (it) =>
+          `<option value="${it.po_item_id}" data-remaining="${fmtNum(it.remaining, 1)}" data-unit="${escapeHtml(it.unit)}">PO #${it.po_id} (${escapeHtml(it.po_status)}) • ${escapeHtml(it.product_name)} — ${fmtNum(it.received, 1)}/${fmtNum(it.ordered, 1)} ${escapeHtml(it.unit)} (rem: ${fmtNum(it.remaining, 1)} ${escapeHtml(it.unit)}) • ${escapeHtml(it.supplier_name)}</option>`
+      )
+      .join("");
 
-  const prevOpen = selectableItems.find(
-    (it) => String(it.po_item_id) === prevPoItem && it.received < it.ordered
-  );
-  if (prevOpen) {
-    poItemSelect.value = prevPoItem;
+    const prevOpen = selectableItems.find(
+      (it) => String(it.po_item_id) === prevPoItem
+    );
+    if (prevOpen) {
+      poItemSelect.value = prevPoItem;
+    }
   }
+
+  updateReceiptRemainingHint();
 }
 
 async function handleReceiptSubmit(e) {
@@ -807,8 +844,14 @@ function renderSuggestionsTable() {
           ? `<span class="badge badge-red">REJECTED</span>`
           : `<span class="badge badge-amber">PENDING</span>`;
 
+      let poBadgeCls = "badge-neutral";
+      if (s.po_status === "RECEIVED") poBadgeCls = "badge-green";
+      else if (s.po_status === "PARTIALLY_RECEIVED") poBadgeCls = "badge-amber";
+      else if (s.po_status === "SENT") poBadgeCls = "badge-blue";
+      else if (s.po_status === "CANCELLED") poBadgeCls = "badge-red";
+
       const poCol = s.po_id
-        ? `<strong>PO #${s.po_id}</strong> <span class="badge badge-neutral">${escapeHtml(s.po_status || "")}</span>`
+        ? `<strong>PO #${s.po_id}</strong> <span class="badge ${poBadgeCls}">${escapeHtml(s.po_status || "")}</span>`
         : "—";
 
       const actions =
@@ -822,16 +865,16 @@ function renderSuggestionsTable() {
       return `
         <tr>
           <td>#${s.suggestion_id}</td>
-          <td><strong>${escapeHtml(s.product_name)}</strong></td>
-          <td><span class="badge ${abcCls}">Class ${escapeHtml(s.abc_class)}</span> <span class="badge badge-neutral">${escapeHtml(s.xyz_class)}</span></td>
+          <td class="cell-product"><strong>${escapeHtml(s.product_name)}</strong></td>
+          <td class="cell-class"><span class="badge ${abcCls}">Class ${escapeHtml(s.abc_class)}</span> <span class="badge badge-neutral">${escapeHtml(s.xyz_class)}</span></td>
           <td class="num">${abcFactorLabel(s.abc_class)}</td>
-          <td class="num">${fmtNum(s.forecast_cover_qty, 1)} ${escapeHtml(s.unit)}</td>
-          <td class="num">${fmtNum(s.usable_stock, 1)} ${escapeHtml(s.unit)}</td>
-          <td class="num"><strong>${fmtNum(s.suggested_qty, 1)}</strong> <span class="muted">(MOQ ${fmtNum(s.min_order_qty, 0)})</span></td>
-          <td>${escapeHtml(s.supplier_name)} (${s.lead_time_days}d)</td>
+          <td class="num">${fmtNum(s.forecast_cover_qty, 1)} <span class="unit-text">${escapeHtml(s.unit)}</span></td>
+          <td class="num">${fmtNum(s.usable_stock, 1)} <span class="unit-text">${escapeHtml(s.unit)}</span></td>
+          <td class="num cell-suggested"><strong>${fmtNum(s.suggested_qty, 1)}</strong><span class="moq-hint">MOQ ${fmtNum(s.min_order_qty, 0)}</span></td>
+          <td class="cell-supplier">${escapeHtml(s.supplier_name)} <span class="lead-hint">(${s.lead_time_days}d)</span></td>
           <td>${statusBadge}</td>
-          <td>${poCol}</td>
-          <td>${actions}</td>
+          <td class="cell-po">${poCol}</td>
+          <td class="actions-col">${actions}</td>
         </tr>
       `;
     })
@@ -1369,6 +1412,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("po-lines").appendChild(buildPoLineRow(offered));
   });
   document.getElementById("po-form").addEventListener("submit", handlePoSubmit);
+  document.getElementById("receipt-po-item-select").addEventListener("change", updateReceiptRemainingHint);
   document.getElementById("receipt-form").addEventListener("submit", handleReceiptSubmit);
 
   // Tab 3 listeners

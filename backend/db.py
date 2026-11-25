@@ -116,7 +116,7 @@ def log_audit(
 ) -> str:
     """Append a timestamped audit entry to MongoDB audit_log."""
     doc = {
-        "actor": actor or "system",
+        "actor": actor or "System",
         "action": action,
         "entity": entity,
         "entity_id": to_jsonable(entity_id),

@@ -28,14 +28,13 @@
         <div class="actor-control">
           <label for="actor-select">Actor (Audit Log):</label>
           <select id="actor-select" name="actor">
-            <option value="manager_priya" selected>Manager (manager_priya)</option>
-            <option value="staff_ravi">Staff (staff_ravi)</option>
-            <option value="owner_vikram">Owner (owner_vikram)</option>
+            <option value="Manager" selected>Manager</option>
+            <option value="Staff">Staff</option>
+            <option value="Owner">Owner</option>
           </select>
         </div>
 
         <button type="button" id="refresh-all-btn" class="btn btn-secondary">Refresh Data</button>
-        <a href="/docs" target="_blank" rel="noopener" class="btn btn-ghost">API Docs</a>
       </div>
     </div>
 
@@ -76,10 +75,15 @@
           <article class="card">
             <div class="card-header">
               <div>
-                <h2>POS Billing (Atomic FEFO Checkout)</h2>
+                <h2>Checkout (FEFO)</h2>
                 <p class="card-desc">Calls <code>SellProduct()</code> inside a MySQL transaction, splitting across earliest-expiring batches.</p>
               </div>
             </div>
+            <pre class="sql-box" role="region" aria-label="Checkout FEFO SQL query" tabindex="0"><code>START TRANSACTION;
+INSERT INTO Sale (payment_mode) VALUES (:payment_mode);
+CALL SellProduct(:sale_id, :product_id, :quantity, :unit_price);
+COMMIT;
+-- trg_saleitem_deduct deducts StockBatch.quantity_remaining per FEFO SaleItem</code></pre>
 
             <form id="sale-form" novalidate>
               <div id="sale-lines" class="line-items-stack"></div>
@@ -138,14 +142,28 @@
 
               <div class="expiry-action-box">
                 <div>
-                  <strong>Nightly Expiry Event Job</strong>
+                  <strong>Expired Stock Cleanup</strong>
                   <p class="muted small-text">Writes off all batches with <code>expiry_date &lt; CURDATE()</code> and remaining stock &gt; 0.</p>
                 </div>
-                <button type="button" id="expire-now-btn" class="btn btn-warning">Run Nightly Expiry Job Now</button>
+                <button type="button" id="expire-now-btn" class="btn btn-warning">Clear Expired Stock Now</button>
               </div>
+              <pre class="sql-box" role="region" aria-label="Expired stock cleanup SQL query" tabindex="0"><code>CALL ExpireBatches();
+-- Cursor executes per expired batch:
+INSERT INTO WastageLog (batch_id, quantity, reason)
+SELECT batch_id, quantity_remaining, 'EXPIRED'
+FROM StockBatch
+WHERE expiry_date &lt; CURDATE() AND quantity_remaining &gt; 0;</code></pre>
               <div id="expire-result-box" class="inline-alert inline-alert-info" role="status" hidden></div>
 
               <hr class="divider">
+
+              <div class="section-subhead">
+                <h3>Manual Wastage</h3>
+                <p class="card-desc">Logs a manual <code>SPOILED</code> or <code>DAMAGED</code> write-off against an active batch.</p>
+              </div>
+              <pre class="sql-box" role="region" aria-label="Manual wastage SQL query" tabindex="0"><code>INSERT INTO WastageLog (batch_id, quantity, reason, logged_at)
+VALUES (:batch_id, :quantity, :reason, CURRENT_TIMESTAMP);
+-- Triggers: trg_wastage_guard (BEFORE INSERT) &amp; trg_wastage_deduct (AFTER INSERT)</code></pre>
 
               <form id="wastage-form" class="form-grid" novalidate>
                 <div class="field">
@@ -179,6 +197,23 @@
                 </div>
                 <span id="markdown-count-badge" class="badge badge-amber">0 batches</span>
               </div>
+              <pre class="sql-box" role="region" aria-label="Near-expiry markdown candidates SQL query" tabindex="0"><code>SELECT sv.batch_id, sv.product_id, sv.product_name, sv.days_to_expiry,
+       sv.quantity_remaining,
+       COALESCE((
+         SELECT SUM(f.predicted_qty) FROM DemandForecast f
+         WHERE f.product_id = sv.product_id AND f.model_name = 'gbm'
+           AND f.target_date BETWEEN CURDATE() AND sv.expiry_date
+       ), 0) AS forecast_demand_until_expiry
+FROM StockView sv
+JOIN Product p ON p.product_id = sv.product_id
+JOIN Supplier sup ON sup.supplier_id = sv.supplier_id
+WHERE sv.days_to_expiry BETWEEN 0 AND 2
+  AND sv.quantity_remaining &gt; (
+    SELECT COALESCE(SUM(f.predicted_qty), 0) FROM DemandForecast f
+    WHERE f.product_id = sv.product_id AND f.model_name = 'gbm'
+      AND f.target_date BETWEEN CURDATE() AND sv.expiry_date
+  )
+ORDER BY sv.days_to_expiry ASC, sv.quantity_remaining DESC;</code></pre>
               <div class="table-wrapper compact-table" tabindex="0" role="region" aria-label="Near-expiry markdown candidates">
                 <table>
                   <thead>
@@ -210,6 +245,9 @@
               <input type="search" id="stock-search" class="search-input" placeholder="Filter product or supplier&hellip;" aria-label="Filter active stock batches">
             </div>
           </div>
+          <pre class="sql-box" role="region" aria-label="Active stock batches SQL query" tabindex="0"><code>SELECT * FROM StockView
+WHERE quantity_remaining &gt; 0
+ORDER BY expiry_date ASC, batch_id ASC;</code></pre>
           <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="stock-table-caption">
             <table>
               <thead>
@@ -247,6 +285,14 @@
               <p class="card-desc">Compliance monitoring: expired licences highlighted in red; licences expiring within 30 days in amber.</p>
             </div>
           </div>
+          <pre class="sql-box" role="region" aria-label="Suppliers and food-safety licences SQL query" tabindex="0"><code>SELECT supplier_id, name, phone, location, license_no,
+       license_valid_until, lead_time_days, status,
+       DATEDIFF(license_valid_until, CURDATE()) AS license_days_remaining,
+       (license_valid_until &lt; CURDATE()) AS is_license_expired,
+       (license_valid_until &gt;= CURDATE()
+        AND license_valid_until &lt;= CURDATE() + INTERVAL 30 DAY) AS expires_within_30_days
+FROM Supplier
+ORDER BY supplier_id;</code></pre>
           <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="suppliers-table-caption">
             <table>
               <thead>
@@ -275,6 +321,23 @@
                 <p class="card-desc">Compliance enforcement: purchase orders to expired or suspended suppliers are blocked by <code>trg_po_license_check</code>.</p>
               </div>
             </div>
+            <pre class="sql-box" role="region" aria-label="Create purchase order SQL query" tabindex="0"><code>-- Load supplier products:
+SELECT sp.supplier_id, sp.product_id, p.name AS product_name,
+       p.category, p.unit, p.shelf_life_days, p.selling_price,
+       sp.agreed_price, sp.min_order_qty
+FROM SupplierProduct sp
+JOIN Product p ON p.product_id = sp.product_id
+WHERE sp.supplier_id = :supplier_id
+ORDER BY p.product_id;
+
+-- Atomic PO creation (trg_po_license_check blocks expired or suspended suppliers):
+START TRANSACTION;
+INSERT INTO PurchaseOrder (supplier_id, expected_date, status)
+VALUES (:supplier_id, :expected_date, :status);
+
+INSERT INTO PurchaseOrderItem (po_id, product_id, quantity_ordered, unit_price)
+VALUES (:po_id, :product_id, :quantity_ordered, :unit_price);
+COMMIT;</code></pre>
 
             <form id="po-form" class="form-grid" novalidate>
               <div class="field-split">
@@ -315,6 +378,14 @@
                 <p class="card-desc">Inserts into <code>StockBatch</code>; triggers auto-compute expiry date and update PO status.</p>
               </div>
             </div>
+            <pre class="sql-box" role="region" aria-label="Goods receipt and quality grading SQL query" tabindex="0"><code>INSERT INTO StockBatch
+  (po_item_id, received_on, expiry_date, quantity_received,
+   quantity_rejected, unit_cost, quality_grade)
+VALUES (:po_item_id, :received_on, :expiry_date, :quantity_received,
+        :quantity_rejected, :unit_cost, :quality_grade);
+-- trg_batch_init (BEFORE INSERT): auto-computes expiry_date = received_on + shelf_life_days
+-- trg_batch_received (AFTER INSERT): increments PurchaseOrderItem.quantity_received and
+-- updates PurchaseOrder.status to 'PARTIALLY_RECEIVED' or 'RECEIVED'</code></pre>
 
             <form id="receipt-form" class="form-grid" novalidate>
               <div class="field">
@@ -363,6 +434,14 @@
               <p class="card-desc">Showing recent purchase orders with delivery progress and automatic status updates.</p>
             </div>
           </div>
+          <pre class="sql-box" role="region" aria-label="Purchase orders and line items SQL query" tabindex="0"><code>SELECT po.po_id, sup.name AS supplier_name, po.order_date, po.expected_date,
+       po.status, poi.po_item_id, p.name AS product_name,
+       poi.quantity_ordered, poi.quantity_received, poi.unit_price
+FROM PurchaseOrder po
+JOIN Supplier sup ON sup.supplier_id = po.supplier_id
+JOIN PurchaseOrderItem poi ON poi.po_id = po.po_id
+JOIN Product p ON p.product_id = poi.product_id
+ORDER BY po.po_id DESC, poi.po_item_id ASC;</code></pre>
           <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="po-table-caption">
             <table>
               <thead>
@@ -372,7 +451,7 @@
                   <th>Order Date</th>
                   <th>Expected Date</th>
                   <th>Status</th>
-                  <th class="num">Ordered / Received</th>
+                  <th class="num">Received / Ordered</th>
                   <th class="num">Total (INR)</th>
                   <th>Line Items</th>
                 </tr>
@@ -392,12 +471,8 @@
         <article class="card">
           <div class="card-header action-bar-header">
             <div>
-              <h2>Closed-Loop AI Replenishment Pipeline</h2>
-              <p class="card-desc">
-                1) Run ML Forecast Pipeline (<code>gbm</code> + <code>seasonal_naive</code>) &rarr;
-                2) Call <code>GenerateReorderSuggestions('gbm', 2)</code> &rarr;
-                3) Manager approves into atomic Purchase Order.
-              </p>
+              <h2>AI Forecasting &amp; Reorder Generation</h2>
+              <p class="card-desc">1) Train ML demand forecast (gbm + baselines) &rarr; 2) Generate reorder suggestions in MySQL &rarr; 3) Approve into a Purchase Order.</p>
             </div>
             <div class="action-buttons">
               <button type="button" id="run-forecast-btn" class="btn btn-secondary">
@@ -408,6 +483,17 @@
               </button>
             </div>
           </div>
+          <pre class="sql-box" role="region" aria-label="Forecast pipeline and reorder generation SQL" tabindex="0"><code>-- 1. ML Forecast Pipeline (Python GradientBoostingRegressor + Baselines):
+INSERT INTO DemandForecast (product_id, target_date, model_name, predicted_qty, run_ref)
+VALUES (:product_id, :target_date, 'gbm', :predicted_qty, :run_ref);
+-- Metadata &amp; metrics logged to MongoDB collection: forecast_runs
+
+-- 2. Regenerate Reorder Suggestions (MySQL Stored Procedure):
+CALL GenerateReorderSuggestions('gbm', 2);
+-- Inside procedure: cover_days = LEAST(lead_time + review_days, shelf_life)
+-- demand = SUM(predicted_qty) over [CURDATE(), CURDATE() + cover_days - 1]
+-- safety_stock = z * MAE * SQRT(cover_days) (z: Class A=2.0, B=1.6, C=1.0)
+-- suggested_qty = CEIL((demand + safety_stock - usable_stock(pid) - on_order_qty(pid)) / MOQ) * MOQ</code></pre>
 
           <div class="abc-legend" aria-label="ABC service level safety stock factors">
             <span><strong>Safety Stock Scaling:</strong></span>
@@ -427,22 +513,41 @@
             </div>
             <span id="suggestions-count-badge" class="badge badge-neutral">0 pending</span>
           </div>
+          <pre class="sql-box" role="region" aria-label="Reorder suggestions and decision SQL queries" tabindex="0"><code>-- Fetch suggestions joined with product, supplier, ABC class, and PO status:
+SELECT rs.suggestion_id, p.name AS product_name, sup.name AS supplier_name,
+       pc.abc_class, pc.xyz_class, rs.suggested_qty, sp.min_order_qty,
+       rs.forecast_cover_qty, rs.usable_stock, rs.status, rs.po_id, po.status AS po_status
+FROM ReorderSuggestion rs
+JOIN Product p ON p.product_id = rs.product_id
+JOIN Supplier sup ON sup.supplier_id = rs.supplier_id
+LEFT JOIN SupplierProduct sp ON sp.supplier_id = rs.supplier_id AND sp.product_id = rs.product_id
+LEFT JOIN ProductClassView pc ON pc.product_id = rs.product_id
+LEFT JOIN PurchaseOrder po ON po.po_id = rs.po_id
+ORDER BY FIELD(rs.status, 'PENDING', 'APPROVED', 'REJECTED'), rs.suggestion_id DESC;
+
+-- Action: Approve suggestion into an atomic Purchase Order:
+CALL ApproveSuggestion(:suggestion_id);
+-- Executes: INSERT INTO PurchaseOrder ...; INSERT INTO PurchaseOrderItem ...;
+--           UPDATE ReorderSuggestion SET status='APPROVED', decided_at=NOW(), po_id=...;
+
+-- Action: Reject suggestion:
+UPDATE ReorderSuggestion SET status = 'REJECTED', decided_at = NOW() WHERE suggestion_id = :suggestion_id;</code></pre>
 
           <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="suggestions-table-caption">
-            <table>
+            <table class="suggestions-table">
               <thead>
                 <tr>
                   <th>ID</th>
                   <th>Product</th>
-                  <th>ABC / XYZ</th>
+                  <th>Class</th>
                   <th class="num">Safety Factor</th>
                   <th class="num">Forecast Cover</th>
                   <th class="num">Usable Stock</th>
-                  <th class="num">Suggested Qty (MOQ)</th>
-                  <th>Proposed Supplier</th>
+                  <th class="num">Suggested (MOQ)</th>
+                  <th>Supplier</th>
                   <th>Status</th>
                   <th>Linked PO</th>
-                  <th>Actions</th>
+                  <th class="actions-col">Actions</th>
                 </tr>
               </thead>
               <tbody id="suggestions-tbody"></tbody>

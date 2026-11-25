@@ -450,8 +450,8 @@ def run_simulation(
     # on_order[pid] = float
     on_order = defaultdict(float)
 
-    actors_staff = ["staff_ravi", "staff_anita", "staff_kiran"]
-    actors_mgr = ["manager_priya", "owner_suresh"]
+    actors_staff = ["Staff"]
+    actors_mgr = ["Manager", "Owner"]
     payment_modes = ["UPI", "CASH", "CARD"]
     payment_probs = [0.58, 0.24, 0.18]
 
@@ -561,7 +561,7 @@ def run_simulation(
                     )
                     b["remaining"] = 0.0
                     audit_buffer.append({
-                        "actor": "system_scheduler",
+                        "actor": "System",
                         "action": "BATCH_EXPIRED",
                         "entity": "WastageLog",
                         "entity_id": cur.lastrowid,
