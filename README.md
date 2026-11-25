@@ -309,6 +309,11 @@ grocery-inventory-dbms/
 ├── db/
 │   └── schema.sql               # 11 3NF tables, 7 triggers, 4 procedures, 2 functions, 1 event, 7 views
 ├── docs/
+│   ├── er_diagram.png           # Entity-Relationship Diagram (high-resolution)
+│   ├── er_mapping.png           # ER-to-Relational Schema Mapping
+│   ├── dfd_level0.png           # Level 0 DFD — Context Diagram
+│   ├── dfd_level1.png           # Level 1 DFD
+│   ├── dfd_level2.png           # Level 2 DFD — Detailed Decomposition
 │   ├── backtest_results.json    # 28-day empirical policy backtest simulation data
 │   ├── explain_report.md        # Before/after MySQL EXPLAIN & EXPLAIN ANALYZE indexing benchmark
 │   └── SYSTEM_DESIGN.md         # Comprehensive system architecture & technical specification
@@ -321,6 +326,8 @@ grocery-inventory-dbms/
 │   └── forecast_pipeline.py     # Walk-forward Gradient Boosting & baseline forecasting engine
 ├── scripts/
 │   ├── benchmark_explain.py     # Automated EXPLAIN / EXPLAIN ANALYZE report generator
+│   ├── generate_diagrams.py     # Generates high-resolution ER diagram & relational mapping PNGs
+│   ├── generate_dfd.py          # Generates Level 0–2 Data Flow Diagram PNGs
 │   └── seed_data.py             # 180-day chronological store simulator & Mandi market feeds
 ├── tests/
 │   ├── conftest.py              # Test fixtures and database configuration
@@ -331,6 +338,26 @@ grocery-inventory-dbms/
 ├── LICENSE                      # MIT Open Source License
 └── requirements.txt             # Python dependencies
 ```
+
+---
+
+## System Diagrams
+
+Print-ready, high-resolution diagrams exported from the design pipeline (`scripts/generate_diagrams.py`, `scripts/generate_dfd.py`).
+
+### Entity-Relationship Diagram
+![ER Diagram](docs/er_diagram.png)
+
+### ER-to-Relational Schema Mapping
+![ER Mapping](docs/er_mapping.png)
+
+### Data Flow Diagrams
+
+| Level | Diagram | Description |
+|---|---|---|
+| **Level 0** | ![DFD Level 0](docs/dfd_level0.png) | Context Diagram — system boundary and external entities |
+| **Level 1** | ![DFD Level 1](docs/dfd_level1.png) | Major subsystem processes and primary data stores |
+| **Level 2** | ![DFD Level 2](docs/dfd_level2.png) | Detailed decomposition of core processing flows |
 
 ---
 
