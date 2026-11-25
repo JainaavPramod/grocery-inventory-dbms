@@ -980,12 +980,12 @@ async function renderForecastSeriesChart(productId, accuracyData) {
       <div class="kpi-sub">${escapeHtml(series.product.category)} &bull; Unit: ${escapeHtml(series.product.unit)}</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-label">GBM Accuracy</div>
+      <div class="kpi-label">AI Model Error (GBM)</div>
       <div class="kpi-val">MAE ${gbmRow ? fmtNum(gbmRow.mae, 2) : "—"}</div>
       <div class="kpi-sub">WAPE: ${gbmRow && gbmRow.wape !== null ? fmtPct(gbmRow.wape * 100) : "—"}</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-label">Seasonal-Naive Baseline</div>
+      <div class="kpi-label">Simple Baseline Error (Weekly Naive)</div>
       <div class="kpi-val">MAE ${snRow ? fmtNum(snRow.mae, 2) : "—"}</div>
       <div class="kpi-sub">WAPE: ${snRow && snRow.wape !== null ? fmtPct(snRow.wape * 100) : "—"}</div>
     </div>
@@ -1048,21 +1048,6 @@ async function renderForecastSeriesChart(productId, accuracyData) {
   });
 }
 
-function renderQuery3(accuracyData) {
-  const container = document.getElementById("query3-container");
-  const rows = accuracyData.gbm_not_beating_naive || [];
-  if (!rows.length) {
-    container.innerHTML = `<span class="badge badge-green">GBM beats seasonal-naive on all products!</span>`;
-    return;
-  }
-  container.innerHTML = rows
-    .map(
-      (r) =>
-        `<div class="chip"><strong>${escapeHtml(r.product_name)}</strong> (${escapeHtml(r.category)}): GBM MAE ${fmtNum(r.gbm_mae, 2)} vs Naive MAE ${fmtNum(r.seasonal_naive_mae, 2)}</div>`
-    )
-    .join("");
-}
-
 function renderBacktest(bt) {
   const fixed = bt.summary.fixed_reorder_level;
   const ai = bt.summary.forecast_abc_weighted;
@@ -1072,23 +1057,23 @@ function renderBacktest(bt) {
   const cards = [
     {
       label: "Wastage Quantity",
-      val: `${fmtNum(ai.total_wastage_qty, 1)} vs ${fmtNum(fixed.total_wastage_qty, 1)}`,
-      sub: `AI Delta: ${cmp.wastage_qty_delta > 0 ? "+" : ""}${fmtNum(cmp.wastage_qty_delta, 1)} (${fmtDeltaPct(cmp.wastage_qty_change_pct)})`,
+      val: `AI ${fmtNum(ai.total_wastage_qty, 1)} vs Fixed ${fmtNum(fixed.total_wastage_qty, 1)}`,
+      sub: `Delta: ${cmp.wastage_qty_delta > 0 ? "+" : ""}${fmtNum(cmp.wastage_qty_delta, 1)} (${fmtDeltaPct(cmp.wastage_qty_change_pct)})`,
     },
     {
       label: "Wastage Cost (INR)",
-      val: `${fmtCurrency(ai.total_wastage_cost_inr)} vs ${fmtCurrency(fixed.total_wastage_cost_inr)}`,
+      val: `AI ${fmtCurrency(ai.total_wastage_cost_inr)} vs Fixed ${fmtCurrency(fixed.total_wastage_cost_inr)}`,
       sub: `Delta: ${cmp.wastage_cost_delta_inr > 0 ? "+" : ""}${fmtCurrency(cmp.wastage_cost_delta_inr)} (${fmtDeltaPct(cmp.wastage_cost_change_pct)})`,
     },
     {
       label: "Stock-Out Days",
-      val: `${ai.total_stockout_days} vs ${fixed.total_stockout_days} days`,
-      sub: `Unmet demand: ${fmtNum(ai.total_unmet_demand_qty, 1)} vs ${fmtNum(fixed.total_unmet_demand_qty, 1)} (${fmtDeltaPct(cmp.stockout_days_change_pct)})`,
+      val: `AI ${ai.total_stockout_days} vs Fixed ${fixed.total_stockout_days} days`,
+      sub: `Unmet demand: AI ${fmtNum(ai.total_unmet_demand_qty, 1)} vs Fixed ${fmtNum(fixed.total_unmet_demand_qty, 1)} (${fmtDeltaPct(cmp.stockout_days_change_pct)})`,
     },
     {
       label: "Avg Daily Stock Held",
-      val: `${fmtNum(ai.avg_daily_stock_held_total, 1)} vs ${fmtNum(fixed.avg_daily_stock_held_total, 1)}`,
-      sub: `Orders placed: ${ai.total_orders_placed} vs ${fixed.total_orders_placed} (${bt.holdout_window.days}d window)`,
+      val: `AI ${fmtNum(ai.avg_daily_stock_held_total, 1)} vs Fixed ${fmtNum(fixed.avg_daily_stock_held_total, 1)}`,
+      sub: `Orders placed: AI ${ai.total_orders_placed} vs Fixed ${fixed.total_orders_placed} (${bt.holdout_window.days}d window)`,
     },
   ];
 
@@ -1096,7 +1081,7 @@ function renderBacktest(bt) {
     .map(
       (c) => `
       <div class="kpi-card">
-        <div class="kpi-label">${escapeHtml(c.label)} (AI vs Fixed)</div>
+        <div class="kpi-label">${escapeHtml(c.label)}</div>
         <div class="kpi-val">${escapeHtml(c.val)}</div>
         <div class="kpi-sub">${escapeHtml(c.sub)}</div>
       </div>
@@ -1332,7 +1317,7 @@ async function loadAndRenderAnalytics() {
     apiFetch("/api/analytics/profitability"),
     apiFetch("/api/analytics/abc-xyz"),
     apiFetch("/api/analytics/supplier-scorecard"),
-    apiFetch("/api/audit-log?limit=50"),
+    apiFetch("/api/audit-log?limit=20"),
   ]);
 
   if (seq !== state.analyticsLoadSeq) return;
@@ -1340,7 +1325,6 @@ async function loadAndRenderAnalytics() {
 
   await renderForecastSeriesChart(pid, accuracyData);
   if (seq !== state.analyticsLoadSeq) return;
-  renderQuery3(accuracyData);
   renderBacktest(backtestData);
   renderProfitability(profData);
   renderAbcXyz(abcXyzData);

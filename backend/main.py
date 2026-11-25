@@ -29,7 +29,7 @@ from backend.db import (
 import mysql.connector
 
 app = FastAPI(
-    title="Grocery Inventory Management & Analysis API",
+    title="Grocery Inventory Management and Analysis System",
     description="Perishable-aware grocery supply chain API backed by MySQL 8 and MongoDB.",
     version="1.0.0",
 )
@@ -1428,7 +1428,7 @@ def analytics_backtest():
 
 
 @app.get("/api/audit-log")
-def get_audit_log(limit: int = 50):
+def get_audit_log(limit: int = 20):
     """Return the latest entries from MongoDB audit_log."""
     mongo_db = get_mongo_db()
     docs = list(

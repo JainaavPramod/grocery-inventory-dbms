@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FreshLedger — AI Grocery Inventory &amp; Supply Chain DBMS</title>
+  <title>Grocery Inventory Management and Analysis System</title>
   <link rel="stylesheet" href="/static/styles.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js" defer></script>
   <script src="/static/app.js" defer></script>
@@ -12,9 +12,9 @@
   <header class="app-header">
     <div class="header-inner">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">FL</div>
+        <div class="brand-mark" aria-hidden="true">GI</div>
         <div>
-          <h1>FreshLedger Inventory &amp; AI Replenishment</h1>
+          <h1>Grocery Inventory Management and Analysis System</h1>
           <p class="subtitle">Perishable Grocery Supply Chain &bull; MySQL 8 + MongoDB + scikit-learn</p>
         </div>
       </div>
@@ -562,53 +562,107 @@ UPDATE ReorderSuggestion SET status = 'REJECTED', decided_at = NOW() WHERE sugge
          ===================================================================== -->
     <section id="tab-panel-4" role="tabpanel" aria-labelledby="tab-btn-4" hidden>
       <div class="panel-body">
+        <!-- Glossary & Abbreviations -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Glossary &amp; Abbreviations</h2>
+              <p class="card-desc">Plain-English definitions for inventory, profitability, forecasting, and supplier metrics used across this dashboard.</p>
+            </div>
+          </div>
+          <dl class="glossary-grid">
+            <div class="glossary-item">
+              <dt>FEFO</dt>
+              <dd>First-Expired, First-Out &mdash; sells batches with the earliest expiry date first.</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>COGS</dt>
+              <dd>Cost of Goods Sold &mdash; total purchase cost of units actually sold.</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>Net Margin %</dt>
+              <dd><code>(Net Profit / Revenue) &times; 100</code>, after deducting COGS, wastage, and rejected goods.</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>ABC&ndash;XYZ</dt>
+              <dd>Pure SQL product classification &mdash; ABC ranks 90-day revenue share (A = top 80%, B = next 15%, C = bottom 5%); XYZ measures demand steadiness (X = steady, Y = moderate, Z = erratic).</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>MAE / WAPE</dt>
+              <dd>Forecast error metrics &mdash; MAE is average daily error in units; WAPE is total error as a percentage of actual sales.</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>MOQ</dt>
+              <dd>Minimum Order Quantity required by a supplier.</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>Effective Cost</dt>
+              <dd>True supplier cost per usable unit after factoring in rejected deliveries.</dd>
+            </div>
+            <div class="glossary-item">
+              <dt>Price vs. Mandi</dt>
+              <dd>Percentage above (+) or below (-) the Bengaluru APMC wholesale mandi price stored in MongoDB.</dd>
+            </div>
+          </dl>
+        </article>
+
         <!-- 1. Forecast vs Actuals -->
         <article class="card">
           <div class="card-header">
             <div>
               <h2>Forecast vs. Actuals (28d History + 14d Forecast)</h2>
-              <p class="card-desc">Comparing <code>gbm</code> vs. <code>seasonal_naive</code> baseline stored in <code>DemandForecast</code>.</p>
+              <p class="card-desc">Comparing the AI demand forecast (<code>gbm</code>) against the weekly naive baseline (<code>seasonal_naive</code>) in <code>DemandForecast</code>.</p>
             </div>
             <div class="field-inline">
               <label for="forecast-product-select">Product</label>
               <select id="forecast-product-select"></select>
             </div>
           </div>
+          <pre class="sql-box" role="region" aria-label="Forecast vs Actuals SQL queries" tabindex="0"><code>-- Daily actual sales joined with DemandForecast (28d history + 14d forecast):
+SELECT f.target_date, COALESCE(d.qty_sold, 0) AS actual_qty,
+       f.model_name, f.predicted_qty
+FROM DemandForecast f
+LEFT JOIN DailyProductSalesView d
+  ON d.product_id = f.product_id AND d.sale_date = f.target_date
+WHERE f.product_id = :product_id
+  AND f.target_date BETWEEN CURDATE() - INTERVAL 28 DAY AND CURDATE() + INTERVAL 13 DAY
+ORDER BY f.target_date;
+
+-- Accuracy summary (MAE &amp; WAPE) per product and model:
+SELECT * FROM ForecastAccuracyView;</code></pre>
 
           <div class="kpi-strip" id="forecast-kpi-strip"></div>
 
           <div class="chart-container chart-tall">
             <canvas id="chart-forecast-series" aria-label="Forecast vs Actuals line chart"></canvas>
           </div>
-
-          <div class="subpanel">
-            <h3>Baseline Comparison Audit — Products Where GBM Does Not Beat Seasonal-Naive</h3>
-            <div id="query3-container" class="chip-list"></div>
-          </div>
         </article>
 
-        <!-- 2. Policy Backtest Comparison -->
+        <!-- 2. AI Ordering vs. Fixed Ordering -->
         <article class="card">
           <div class="card-header">
             <div>
-              <h2>Policy Backtest Comparison (28-Day Held-Out Replay)</h2>
-              <p class="card-desc">Fixed Reorder-Level vs. Forecast-Driven ABC-Weighted Replenishment (<code>docs/backtest_results.json</code>).</p>
+              <h2>AI Ordering vs. Fixed Ordering (28-Day Comparison)</h2>
+              <p class="card-desc">Compares AI forecast-driven ordering against fixed reorder-level ordering over 28 held-out days.</p>
             </div>
           </div>
+          <pre class="sql-box" role="region" aria-label="Policy backtest data sources note" tabindex="0"><code>-- Policy backtest replay (ml/backtest_experiment.py -&gt; docs/backtest_results.json):
+-- Replays 28 held-out days across DailyProductSalesView (actual demand),
+-- StockBatch (FEFO shelf-life &amp; spoilage), and DemandForecast (GBM + ABC safety factors).</code></pre>
 
           <div class="kpi-grid-4" id="backtest-kpi-grid"></div>
 
           <div class="grid-two">
             <div class="chart-box">
-              <h3>Wastage Qty &amp; Avg Daily Stock (Units)</h3>
+              <h3>Wastage &amp; Average Stock</h3>
               <div class="chart-container">
-                <canvas id="chart-backtest-units" aria-label="Backtest units comparison chart"></canvas>
+                <canvas id="chart-backtest-units" aria-label="Wastage and average stock comparison chart"></canvas>
               </div>
             </div>
             <div class="chart-box">
-              <h3>Stock-Out Days &amp; Unmet Demand (Service Reliability)</h3>
+              <h3>Stock-Outs &amp; Unmet Demand</h3>
               <div class="chart-container">
-                <canvas id="chart-backtest-service" aria-label="Backtest stock-out and unmet demand chart"></canvas>
+                <canvas id="chart-backtest-service" aria-label="Stock-outs and unmet demand chart"></canvas>
               </div>
             </div>
           </div>
@@ -618,11 +672,23 @@ UPDATE ReorderSuggestion SET status = 'REJECTED', decided_at = NOW() WHERE sugge
         <article class="card">
           <div class="card-header">
             <div>
-              <h2 id="profit-table-caption">Net Profit vs. Wastage &amp; Rejects (ProductProfitView)</h2>
-              <p class="card-desc">Class A margin leakage audit: highlights high-revenue products whose net margin is below the store average.</p>
+              <h2 id="profit-table-caption">Net Profit vs. Wastage &amp; Rejects</h2>
+              <p class="card-desc">Revenue minus COGS, wastage cost, and rejected delivery cost from <code>ProductProfitView</code>.</p>
             </div>
             <span id="store-margin-badge" class="badge badge-neutral">Store Margin: &mdash;</span>
           </div>
+          <pre class="sql-box" role="region" aria-label="Net profit vs wastage SQL queries" tabindex="0"><code>SELECT * FROM ProductProfitView ORDER BY net_profit DESC;
+
+-- Class A Margin Leakage Filter (high-revenue products below store average net margin):
+SELECT pp.product_id, pp.product_name, pp.category,
+       pp.revenue, pp.waste_cost, pp.reject_cost, pp.net_profit, pp.net_margin_pct
+FROM ProductProfitView pp
+JOIN ProductClassView pc ON pc.product_id = pp.product_id
+WHERE pc.abc_class = 'A'
+  AND pp.net_margin_pct &lt; (
+    SELECT 100 * SUM(net_profit) / NULLIF(SUM(revenue), 0) FROM ProductProfitView
+  )
+ORDER BY pp.net_margin_pct;</code></pre>
 
           <div id="query7-alert" class="inline-alert inline-alert-warn" hidden></div>
 
@@ -655,9 +721,10 @@ UPDATE ReorderSuggestion SET status = 'REJECTED', decided_at = NOW() WHERE sugge
             <div class="card-header">
               <div>
                 <h2>ABC&ndash;XYZ Classification Matrix</h2>
-                <p class="card-desc">ABC = 90-day revenue share (80/15/5%); XYZ = demand CV (&lt;0.5 / 0.5&ndash;1.0 / &gt;1.0).</p>
+                <p class="card-desc">Pure SQL analysis (<code>ProductClassView</code>) &mdash; drives safety-stock levels in MySQL. ABC = 90-day revenue share (80/15/5%); XYZ = demand CV (&lt;0.5 / 0.5&ndash;1.0 / &gt;1.0).</p>
               </div>
             </div>
+            <pre class="sql-box" role="region" aria-label="ABC-XYZ classification SQL query" tabindex="0"><code>SELECT * FROM ProductClassView;</code></pre>
             <div id="abc-xyz-matrix" class="matrix-grid"></div>
           </article>
 
@@ -665,9 +732,17 @@ UPDATE ReorderSuggestion SET status = 'REJECTED', decided_at = NOW() WHERE sugge
             <div class="card-header">
               <div>
                 <h2 id="xyz-table-caption">Demand Variability Wastage Breakdown by XYZ Class</h2>
-                <p class="card-desc">Measures whether erratic demand (Z) drives higher wastage as % of revenue.</p>
+                <p class="card-desc">Pure SQL analysis (<code>ProductClassView</code> + <code>ProductProfitView</code>) &mdash; checks whether erratic demand (Z) drives higher wastage % of revenue.</p>
               </div>
             </div>
+            <pre class="sql-box" role="region" aria-label="XYZ wastage aggregation SQL query" tabindex="0"><code>SELECT pc.xyz_class, COUNT(*) AS products,
+       ROUND(SUM(pp.waste_cost), 2) AS total_waste_cost,
+       ROUND(SUM(pp.revenue), 2) AS total_revenue,
+       ROUND(100 * SUM(pp.waste_cost) / NULLIF(SUM(pp.revenue), 0), 1) AS waste_pct_of_revenue
+FROM ProductClassView pc
+JOIN ProductProfitView pp ON pp.product_id = pc.product_id
+GROUP BY pc.xyz_class
+ORDER BY pc.xyz_class;</code></pre>
             <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="xyz-table-caption">
               <table>
                 <thead>
@@ -690,9 +765,22 @@ UPDATE ReorderSuggestion SET status = 'REJECTED', decided_at = NOW() WHERE sugge
           <div class="card-header">
             <div>
               <h2 id="scorecard-table-caption">Supplier Scorecard &amp; Mandi Price Benchmark (MySQL + MongoDB)</h2>
-              <p class="card-desc">Joins MySQL <code>SupplierScoreView</code> &amp; wastage % with MongoDB <code>market_prices</code> modal rates.</p>
+              <p class="card-desc">Compares each supplier's effective cost against Bengaluru APMC wholesale mandi prices from MongoDB (+ means above mandi rate, - means below).</p>
             </div>
           </div>
+          <pre class="sql-box" role="region" aria-label="Supplier scorecard and mandi price queries" tabindex="0"><code>-- MySQL: Supplier quality, delivery, effective cost &amp; overall score
+SELECT * FROM SupplierScoreView;
+
+-- MongoDB: Latest &amp; average modal_price per product from Bengaluru APMC feed
+db.market_prices.aggregate([
+  { $match: { date: { $lte: "&lt;CURDATE&gt;" } } },
+  { $sort: { date: -1 } },
+  { $group: {
+      _id: "$product_id",
+      latest_modal_price: { $first: "$modal_price" },
+      avg_modal_price: { $avg: "$modal_price" }
+  } }
+]);</code></pre>
           <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="scorecard-table-caption">
             <table>
               <thead>
@@ -706,7 +794,7 @@ UPDATE ReorderSuggestion SET status = 'REJECTED', decided_at = NOW() WHERE sugge
                   <th class="num">Score</th>
                   <th class="num">Wastage %</th>
                   <th class="num">Mandi Modal</th>
-                  <th class="num">% vs. Mandi</th>
+                  <th class="num">Price vs. Mandi</th>
                 </tr>
               </thead>
               <tbody id="scorecard-tbody"></tbody>
@@ -718,11 +806,12 @@ UPDATE ReorderSuggestion SET status = 'REJECTED', decided_at = NOW() WHERE sugge
         <article class="card">
           <div class="card-header">
             <div>
-              <h2 id="audit-table-caption">MongoDB Audit Log (Latest 50 Actions)</h2>
+              <h2 id="audit-table-caption">MongoDB Audit Log (Latest 20 Actions)</h2>
               <p class="card-desc">Append-only trail from <code>grocery_nosql.audit_log</code> recording actor, action, and payload.</p>
             </div>
             <span id="audit-count-badge" class="badge badge-neutral">0 entries</span>
           </div>
+          <pre class="sql-box" role="region" aria-label="MongoDB audit log query" tabindex="0"><code>db.audit_log.find({}, {_id: 0}).sort({timestamp: -1}).limit(20);</code></pre>
           <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="audit-table-caption">
             <table>
               <thead>

@@ -1,4 +1,4 @@
-# Autonomous Perishable Grocery Inventory Management & Replenishment DBMS
+# Grocery Inventory Management and Analysis System
 
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![MySQL 8.0](https://img.shields.io/badge/MySQL-8.0+-4479A1?logo=mysql&logoColor=white)](https://www.mysql.com/)

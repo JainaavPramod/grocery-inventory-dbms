@@ -841,6 +841,35 @@ td.wrap-cell {
   gap: 0.4rem;
 }
 
+/* Glossary & Abbreviations Card */
+.glossary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.6rem 1rem;
+  margin: 0;
+}
+
+.glossary-item {
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-muted);
+}
+
+.glossary-item dt {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--accent);
+  margin-bottom: 0.15rem;
+}
+
+.glossary-item dd {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
 /* Analytics & Charts */
 .chart-container {
   position: relative;
