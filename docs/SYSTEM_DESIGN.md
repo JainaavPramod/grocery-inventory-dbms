@@ -1,5 +1,5 @@
 # System Architecture & Technical Design Document
-## AI-Driven Perishable Grocery Inventory Management & Replenishment DBMS
+## Grocery Store Inventory Management and Analysis System
 
 ---
 

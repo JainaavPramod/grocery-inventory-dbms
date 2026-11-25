@@ -29,7 +29,7 @@ from backend.db import (
 import mysql.connector
 
 app = FastAPI(
-    title="Grocery Inventory Management and Analysis System",
+    title="Grocery Store Inventory Management and Analysis System",
     description="Perishable-aware grocery supply chain API backed by MySQL 8 and MongoDB.",
     version="1.0.0",
 )
