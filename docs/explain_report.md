@@ -1,6 +1,6 @@
 # MySQL Indexing & EXPLAIN Benchmark Report
 
-Generated on: `2026-11-25 00:50:24` against `grocery_db` (live seeded dataset).
+Generated on: `2026-12-04 00:12:51` against `grocery_db` (live seeded dataset).
 
 ## 1. Methodology (Avoiding InnoDB Error 1553)
 
@@ -17,11 +17,11 @@ In MySQL InnoDB, secondary indexes created implicitly to back `FOREIGN KEY` cons
 | --- | ---: |
 | `Supplier` | 6 |
 | `Product` | 20 |
-| `PurchaseOrder` | 1,505 |
-| `PurchaseOrderItem` | 1,505 |
-| `StockBatch` | 1,496 |
-| `Sale` | 4,203 |
-| `SaleItem` | 13,641 |
+| `PurchaseOrder` | 1,525 |
+| `PurchaseOrderItem` | 1,525 |
+| `StockBatch` | 1,514 |
+| `Sale` | 4,124 |
+| `SaleItem` | 13,454 |
 
 ### Secondary Indexes Present in `grocery_db` (from `db/schema.sql`)
 
@@ -70,21 +70,21 @@ GROUP BY poi.product_id, DATE(s.sold_at)
 <details><summary>EXPLAIN ANALYZE (BEFORE)</summary>
 
 ```text
--> Table scan on <temporary>  (actual time=49.8..50 rows=2703 loops=1)
-    -> Aggregate using temporary table  (actual time=49.8..49.8 rows=2703 loops=1)
-        -> Nested loop inner join  (cost=29671 rows=13476) (actual time=0.141..44.9 rows=13641 loops=1)
-            -> Nested loop inner join  (cost=24955 rows=13476) (actual time=0.139..40.7 rows=13641 loops=1)
-                -> Nested loop inner join  (cost=20238 rows=13476) (actual time=0.137..34.3 rows=13641 loops=1)
-                    -> Nested loop inner join  (cost=15522 rows=13476) (actual time=0.135..28.4 rows=13641 loops=1)
-                        -> Nested loop inner join  (cost=10805 rows=13476) (actual time=0.132..19.9 rows=13641 loops=1)
-                            -> Nested loop inner join  (cost=6088 rows=13476) (actual time=0.129..11.1 rows=13641 loops=1)
-                                -> Table scan on si  (cost=1372 rows=13476) (actual time=0.125..2.01 rows=13641 loops=1)
-                                -> Single-row index lookup on sb using PRIMARY (batch_id = si.batch_id)  (cost=0.25 rows=1) (actual time=570e-6..587e-6 rows=1 loops=13641)
-                            -> Single-row index lookup on poi using PRIMARY (po_item_id = sb.po_item_id)  (cost=0.25 rows=1) (actual time=542e-6..558e-6 rows=1 loops=13641)
-                        -> Single-row index lookup on po using PRIMARY (po_id = poi.po_id)  (cost=0.25 rows=1) (actual time=524e-6..541e-6 rows=1 loops=13641)
-                    -> Single-row covering index lookup on sup using PRIMARY (supplier_id = po.supplier_id)  (cost=0.25 rows=1) (actual time=332e-6..349e-6 rows=1 loops=13641)
-                -> Single-row covering index lookup on p using PRIMARY (product_id = poi.product_id)  (cost=0.25 rows=1) (actual time=368e-6..385e-6 rows=1 loops=13641)
-            -> Single-row index lookup on s using PRIMARY (sale_id = si.sale_id)  (cost=0.25 rows=1) (actual time=212e-6..229e-6 rows=1 loops=13641)
+-> Table scan on <temporary>  (actual time=50.4..50.5 rows=2743 loops=1)
+    -> Aggregate using temporary table  (actual time=50.4..50.4 rows=2743 loops=1)
+        -> Nested loop inner join  (cost=29671 rows=13476) (actual time=0.151..45.2 rows=13454 loops=1)
+            -> Nested loop inner join  (cost=24955 rows=13476) (actual time=0.149..40.9 rows=13454 loops=1)
+                -> Nested loop inner join  (cost=20238 rows=13476) (actual time=0.148..34.4 rows=13454 loops=1)
+                    -> Nested loop inner join  (cost=15522 rows=13476) (actual time=0.146..28.7 rows=13454 loops=1)
+                        -> Nested loop inner join  (cost=10805 rows=13476) (actual time=0.144..20.2 rows=13454 loops=1)
+                            -> Nested loop inner join  (cost=6088 rows=13476) (actual time=0.142..11.3 rows=13454 loops=1)
+                                -> Table scan on si  (cost=1372 rows=13476) (actual time=0.138..2.12 rows=13454 loops=1)
+                                -> Single-row index lookup on sb using PRIMARY (batch_id = si.batch_id)  (cost=0.25 rows=1) (actual time=581e-6..598e-6 rows=1 loops=13454)
+                            -> Single-row index lookup on poi using PRIMARY (po_item_id = sb.po_item_id)  (cost=0.25 rows=1) (actual time=559e-6..577e-6 rows=1 loops=13454)
+                        -> Single-row index lookup on po using PRIMARY (po_id = poi.po_id)  (cost=0.25 rows=1) (actual time=529e-6..547e-6 rows=1 loops=13454)
+                    -> Single-row covering index lookup on sup using PRIMARY (supplier_id = po.supplier_id)  (cost=0.25 rows=1) (actual time=325e-6..343e-6 rows=1 loops=13454)
+                -> Single-row covering index lookup on p using PRIMARY (product_id = poi.product_id)  (cost=0.25 rows=1) (actual time=378e-6..396e-6 rows=1 loops=13454)
+            -> Single-row index lookup on s using PRIMARY (sale_id = si.sale_id)  (cost=0.25 rows=1) (actual time=218e-6..236e-6 rows=1 loops=13454)
 
 ```
 
@@ -95,31 +95,31 @@ GROUP BY poi.product_id, DATE(s.sold_at)
 | id | select_type | table | type | possible_keys | key | key_len | ref | rows | filtered | Extra |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | SIMPLE | p | index | PRIMARY | name | 402 | NULL | 20 | 100.0 | Using index; Using temporary |
-| 1 | SIMPLE | poi | ref | PRIMARY,po_id,idx_poi_product,idx_poi_po | idx_poi_product | 4 | grocery_db.p.product_id | 75 | 100.0 | NULL |
+| 1 | SIMPLE | poi | ref | PRIMARY,po_id,idx_poi_product,idx_poi_po | idx_poi_product | 4 | grocery_db.p.product_id | 76 | 100.0 | NULL |
 | 1 | SIMPLE | sb | ref | PRIMARY,idx_stockbatch_po_item | idx_stockbatch_po_item | 4 | grocery_db.poi.po_item_id | 1 | 100.0 | Using index |
 | 1 | SIMPLE | po | eq_ref | PRIMARY,supplier_id | PRIMARY | 4 | grocery_db.poi.po_id | 1 | 100.0 | NULL |
 | 1 | SIMPLE | sup | eq_ref | PRIMARY | PRIMARY | 4 | grocery_db.po.supplier_id | 1 | 100.0 | Using index |
-| 1 | SIMPLE | si | ref | idx_saleitem_batch,idx_saleitem_sale | idx_saleitem_batch | 4 | grocery_db.sb.batch_id | 9 | 100.0 | NULL |
+| 1 | SIMPLE | si | ref | idx_saleitem_batch,idx_saleitem_sale | idx_saleitem_batch | 4 | grocery_db.sb.batch_id | 8 | 100.0 | NULL |
 | 1 | SIMPLE | s | eq_ref | PRIMARY | PRIMARY | 4 | grocery_db.si.sale_id | 1 | 100.0 | NULL |
 
 <details><summary>EXPLAIN ANALYZE (AFTER)</summary>
 
 ```text
--> Table scan on <temporary>  (actual time=26..26.1 rows=2703 loops=1)
-    -> Aggregate using temporary table  (actual time=26..26 rows=2703 loops=1)
-        -> Nested loop inner join  (cost=11607 rows=13978) (actual time=0.0523..21.2 rows=13641 loops=1)
-            -> Nested loop inner join  (cost=6715 rows=13978) (actual time=0.0502..12.9 rows=13641 loops=1)
-                -> Nested loop inner join  (cost=1823 rows=1505) (actual time=0.0419..3.58 rows=1496 loops=1)
-                    -> Nested loop inner join  (cost=1296 rows=1505) (actual time=0.0404..3.06 rows=1496 loops=1)
-                        -> Nested loop inner join  (cost=770 rows=1505) (actual time=0.0382..2.06 rows=1496 loops=1)
-                            -> Nested loop inner join  (cost=243 rows=1505) (actual time=0.0358..0.857 rows=1505 loops=1)
-                                -> Covering index scan on p using name  (cost=2.25 rows=20) (actual time=0.00371..0.00554 rows=20 loops=1)
-                                -> Index lookup on poi using idx_poi_product (product_id = p.product_id)  (cost=4.88 rows=75.2) (actual time=0.0302..0.0401 rows=75.2 loops=20)
-                            -> Covering index lookup on sb using idx_stockbatch_po_item (po_item_id = poi.po_item_id)  (cost=0.25 rows=1) (actual time=553e-6..714e-6 rows=0.994 loops=1505)
-                        -> Single-row index lookup on po using PRIMARY (po_id = poi.po_id)  (cost=0.25 rows=1) (actual time=573e-6..590e-6 rows=1 loops=1496)
-                    -> Single-row covering index lookup on sup using PRIMARY (supplier_id = po.supplier_id)  (cost=0.25 rows=1) (actual time=241e-6..258e-6 rows=1 loops=1496)
-                -> Index lookup on si using idx_saleitem_batch (batch_id = sb.batch_id)  (cost=2.32 rows=9.29) (actual time=0.00408..0.00591 rows=9.12 loops=1496)
-            -> Single-row index lookup on s using PRIMARY (sale_id = si.sale_id)  (cost=0.25 rows=1) (actual time=511e-6..528e-6 rows=1 loops=13641)
+-> Table scan on <temporary>  (actual time=27.3..27.4 rows=2743 loops=1)
+    -> Aggregate using temporary table  (actual time=27.3..27.3 rows=2743 loops=1)
+        -> Nested loop inner join  (cost=11354 rows=13583) (actual time=0.0647..22.3 rows=13454 loops=1)
+            -> Nested loop inner join  (cost=6600 rows=13583) (actual time=0.062..13.8 rows=13454 loops=1)
+                -> Nested loop inner join  (cost=1846 rows=1525) (actual time=0.0523..3.84 rows=1514 loops=1)
+                    -> Nested loop inner join  (cost=1312 rows=1525) (actual time=0.0505..3.32 rows=1514 loops=1)
+                        -> Nested loop inner join  (cost=778 rows=1525) (actual time=0.048..2.22 rows=1514 loops=1)
+                            -> Nested loop inner join  (cost=245 rows=1525) (actual time=0.0449..0.931 rows=1525 loops=1)
+                                -> Covering index scan on p using name  (cost=2.25 rows=20) (actual time=0.00508..0.00871 rows=20 loops=1)
+                                -> Index lookup on poi using idx_poi_product (product_id = p.product_id)  (cost=4.88 rows=76.2) (actual time=0.0332..0.0436 rows=76.2 loops=20)
+                            -> Covering index lookup on sb using idx_stockbatch_po_item (po_item_id = poi.po_item_id)  (cost=0.25 rows=1) (actual time=587e-6..761e-6 rows=0.993 loops=1525)
+                        -> Single-row index lookup on po using PRIMARY (po_id = poi.po_id)  (cost=0.25 rows=1) (actual time=617e-6..633e-6 rows=1 loops=1514)
+                    -> Single-row covering index lookup on sup using PRIMARY (supplier_id = po.supplier_id)  (cost=0.25 rows=1) (actual time=243e-6..263e-6 rows=1 loops=1514)
+                -> Index lookup on si using idx_saleitem_batch (batch_id = sb.batch_id)  (cost=2.23 rows=8.91) (actual time=0.00414..0.00621 rows=8.89 loops=1514)
+            -> Single-row index lookup on s using PRIMARY (sale_id = si.sale_id)  (cost=0.25 rows=1) (actual time=536e-6..553e-6 rows=1 loops=13454)
 
 ```
 
@@ -155,16 +155,16 @@ GROUP BY poi.product_id, DATE(s.sold_at)
 <details><summary>EXPLAIN ANALYZE (BEFORE)</summary>
 
 ```text
--> Table scan on <temporary>  (actual time=26.9..27 rows=1365 loops=1)
-    -> Aggregate using temporary table  (actual time=26.9..26.9 rows=1365 loops=1)
-        -> Nested loop inner join  (cost=15522 rows=4492) (actual time=11.5..24.5 rows=7022 loops=1)
-            -> Nested loop inner join  (cost=10805 rows=13476) (actual time=0.123..19.1 rows=13641 loops=1)
-                -> Nested loop inner join  (cost=6088 rows=13476) (actual time=0.122..10.8 rows=13641 loops=1)
-                    -> Table scan on si  (cost=1372 rows=13476) (actual time=0.12..2 rows=13641 loops=1)
-                    -> Single-row index lookup on sb using PRIMARY (batch_id = si.batch_id)  (cost=0.25 rows=1) (actual time=542e-6..559e-6 rows=1 loops=13641)
-                -> Single-row index lookup on poi using PRIMARY (po_item_id = sb.po_item_id)  (cost=0.25 rows=1) (actual time=512e-6..529e-6 rows=1 loops=13641)
-            -> Filter: (s.sold_at >= <cache>((curdate() - interval 90 day)))  (cost=0.25 rows=0.333) (actual time=303e-6..327e-6 rows=0.515 loops=13641)
-                -> Single-row index lookup on s using PRIMARY (sale_id = si.sale_id)  (cost=0.25 rows=1) (actual time=203e-6..220e-6 rows=1 loops=13641)
+-> Table scan on <temporary>  (actual time=27.5..27.5 rows=1374 loops=1)
+    -> Aggregate using temporary table  (actual time=27.5..27.5 rows=1374 loops=1)
+        -> Nested loop inner join  (cost=15522 rows=4492) (actual time=12..25 rows=6778 loops=1)
+            -> Nested loop inner join  (cost=10805 rows=13476) (actual time=0.128..19.5 rows=13454 loops=1)
+                -> Nested loop inner join  (cost=6088 rows=13476) (actual time=0.127..11 rows=13454 loops=1)
+                    -> Table scan on si  (cost=1372 rows=13476) (actual time=0.124..2.14 rows=13454 loops=1)
+                    -> Single-row index lookup on sb using PRIMARY (batch_id = si.batch_id)  (cost=0.25 rows=1) (actual time=557e-6..575e-6 rows=1 loops=13454)
+                -> Single-row index lookup on poi using PRIMARY (po_item_id = sb.po_item_id)  (cost=0.25 rows=1) (actual time=528e-6..546e-6 rows=1 loops=13454)
+            -> Filter: (s.sold_at >= <cache>((curdate() - interval 90 day)))  (cost=0.25 rows=0.333) (actual time=313e-6..338e-6 rows=0.504 loops=13454)
+                -> Single-row index lookup on s using PRIMARY (sale_id = si.sale_id)  (cost=0.25 rows=1) (actual time=211e-6..228e-6 rows=1 loops=13454)
 
 ```
 
@@ -174,7 +174,7 @@ GROUP BY poi.product_id, DATE(s.sold_at)
 
 | id | select_type | table | type | possible_keys | key | key_len | ref | rows | filtered | Extra |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | SIMPLE | s | range | PRIMARY,idx_sale_sold_at | idx_sale_sold_at | 5 | NULL | 2168 | 100.0 | Using where; Using index; Using temporary |
+| 1 | SIMPLE | s | range | PRIMARY,idx_sale_sold_at | idx_sale_sold_at | 5 | NULL | 2064 | 100.0 | Using where; Using index; Using temporary |
 | 1 | SIMPLE | si | ref | idx_saleitem_batch,idx_saleitem_sale | idx_saleitem_sale | 4 | grocery_db.s.sale_id | 3 | 100.0 | NULL |
 | 1 | SIMPLE | sb | eq_ref | PRIMARY,idx_stockbatch_po_item | PRIMARY | 4 | grocery_db.si.batch_id | 1 | 100.0 | NULL |
 | 1 | SIMPLE | poi | eq_ref | PRIMARY | PRIMARY | 4 | grocery_db.sb.po_item_id | 1 | 100.0 | NULL |
@@ -182,16 +182,16 @@ GROUP BY poi.product_id, DATE(s.sold_at)
 <details><summary>EXPLAIN ANALYZE (AFTER)</summary>
 
 ```text
--> Table scan on <temporary>  (actual time=17.6..17.7 rows=1365 loops=1)
-    -> Aggregate using temporary table  (actual time=17.6..17.6 rows=1365 loops=1)
-        -> Nested loop inner join  (cost=7733 rows=6951) (actual time=0.0307..15.1 rows=7022 loops=1)
-            -> Nested loop inner join  (cost=5300 rows=6951) (actual time=0.0296..10.8 rows=7022 loops=1)
-                -> Nested loop inner join  (cost=2867 rows=6951) (actual time=0.0274..6.11 rows=7022 loops=1)
-                    -> Filter: (s.sold_at >= <cache>((curdate() - interval 90 day)))  (cost=434 rows=2168) (actual time=0.0234..0.355 rows=2168 loops=1)
-                        -> Covering index range scan on s using idx_sale_sold_at over ('2026-08-27 00:00:00' <= sold_at)  (cost=434 rows=2168) (actual time=0.0226..0.245 rows=2168 loops=1)
-                    -> Index lookup on si using idx_saleitem_sale (sale_id = s.sale_id)  (cost=0.802 rows=3.21) (actual time=0.00214..0.0025 rows=3.24 loops=2168)
-                -> Single-row index lookup on sb using PRIMARY (batch_id = si.batch_id)  (cost=0.25 rows=1) (actual time=561e-6..578e-6 rows=1 loops=7022)
-            -> Single-row index lookup on poi using PRIMARY (po_item_id = sb.po_item_id)  (cost=0.25 rows=1) (actual time=525e-6..542e-6 rows=1 loops=7022)
+-> Table scan on <temporary>  (actual time=18..18.1 rows=1374 loops=1)
+    -> Aggregate using temporary table  (actual time=18..18 rows=1374 loops=1)
+        -> Nested loop inner join  (cost=7294 rows=6553) (actual time=0.0407..15.3 rows=6778 loops=1)
+            -> Nested loop inner join  (cost=5001 rows=6553) (actual time=0.0387..11 rows=6778 loops=1)
+                -> Nested loop inner join  (cost=2707 rows=6553) (actual time=0.0361..6.38 rows=6778 loops=1)
+                    -> Filter: (s.sold_at >= <cache>((curdate() - interval 90 day)))  (cost=414 rows=2064) (actual time=0.0285..0.362 rows=2064 loops=1)
+                        -> Covering index range scan on s using idx_sale_sold_at over ('2026-09-05 00:00:00' <= sold_at)  (cost=414 rows=2064) (actual time=0.0274..0.247 rows=2064 loops=1)
+                    -> Index lookup on si using idx_saleitem_sale (sale_id = s.sale_id)  (cost=0.794 rows=3.17) (actual time=0.00231..0.00275 rows=3.28 loops=2064)
+                -> Single-row index lookup on sb using PRIMARY (batch_id = si.batch_id)  (cost=0.25 rows=1) (actual time=579e-6..596e-6 rows=1 loops=6778)
+            -> Single-row index lookup on poi using PRIMARY (po_item_id = sb.po_item_id)  (cost=0.25 rows=1) (actual time=537e-6..555e-6 rows=1 loops=6778)
 
 ```
 
@@ -217,18 +217,18 @@ ORDER BY sb.expiry_date, sb.batch_id
 
 | id | select_type | table | type | possible_keys | key | key_len | ref | rows | filtered | Extra |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | SIMPLE | sb | ALL | NULL | NULL | NULL | NULL | 1496 | 11.11 | Using where; Using filesort |
+| 1 | SIMPLE | sb | ALL | NULL | NULL | NULL | NULL | 1514 | 11.11 | Using where; Using filesort |
 | 1 | SIMPLE | poi | eq_ref | PRIMARY | PRIMARY | 4 | grocery_explain_tmp.sb.po_item_id | 1 | 10.0 | Using where |
 
 <details><summary>EXPLAIN ANALYZE (BEFORE)</summary>
 
 ```text
--> Nested loop inner join  (cost=309 rows=150) (actual time=0.271..0.279 rows=1 loops=1)
-    -> Sort: sb.expiry_date, sb.batch_id  (cost=118 rows=1496) (actual time=0.261..0.262 rows=23 loops=1)
-        -> Filter: ((sb.quantity_remaining > 0.00) and (sb.expiry_date >= <cache>(curdate())))  (cost=118 rows=1496) (actual time=0.25..0.254 rows=23 loops=1)
-            -> Table scan on sb  (cost=118 rows=1496) (actual time=0.0151..0.203 rows=1496 loops=1)
-    -> Filter: (poi.product_id = 4)  (cost=0.25 rows=0.1) (actual time=681e-6..683e-6 rows=0.0435 loops=23)
-        -> Single-row index lookup on poi using PRIMARY (po_item_id = sb.po_item_id)  (cost=0.25 rows=1) (actual time=567e-6..587e-6 rows=1 loops=23)
+-> Nested loop inner join  (cost=313 rows=151) (actual time=0.275..0.288 rows=1 loops=1)
+    -> Sort: sb.expiry_date, sb.batch_id  (cost=120 rows=1514) (actual time=0.265..0.266 rows=24 loops=1)
+        -> Filter: ((sb.quantity_remaining > 0.00) and (sb.expiry_date >= <cache>(curdate())))  (cost=120 rows=1514) (actual time=0.253..0.258 rows=24 loops=1)
+            -> Table scan on sb  (cost=120 rows=1514) (actual time=0.0223..0.207 rows=1514 loops=1)
+    -> Filter: (poi.product_id = 4)  (cost=0.25 rows=0.1) (actual time=882e-6..884e-6 rows=0.0417 loops=24)
+        -> Single-row index lookup on poi using PRIMARY (po_item_id = sb.po_item_id)  (cost=0.25 rows=1) (actual time=755e-6..776e-6 rows=1 loops=24)
 
 ```
 
@@ -238,17 +238,17 @@ ORDER BY sb.expiry_date, sb.batch_id
 
 | id | select_type | table | type | possible_keys | key | key_len | ref | rows | filtered | Extra |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | SIMPLE | sb | range | idx_stockbatch_expiry_remaining,idx_stockbatch_po_item | idx_stockbatch_expiry_remaining | 10 | NULL | 49 | 33.33 | Using index condition; Using filesort |
-| 1 | SIMPLE | poi | eq_ref | PRIMARY,idx_poi_product | PRIMARY | 4 | grocery_db.sb.po_item_id | 1 | 5.78 | Using where |
+| 1 | SIMPLE | sb | range | idx_stockbatch_expiry_remaining,idx_stockbatch_po_item | idx_stockbatch_expiry_remaining | 10 | NULL | 58 | 33.33 | Using index condition; Using filesort |
+| 1 | SIMPLE | poi | eq_ref | PRIMARY,idx_poi_product | PRIMARY | 4 | grocery_db.sb.po_item_id | 1 | 5.44 | Using where |
 
 <details><summary>EXPLAIN ANALYZE (AFTER)</summary>
 
 ```text
--> Nested loop inner join  (cost=31.3 rows=2.83) (actual time=0.0341..0.0418 rows=1 loops=1)
-    -> Sort: sb.expiry_date, sb.batch_id  (cost=22.3 rows=49) (actual time=0.0248..0.0253 rows=23 loops=1)
-        -> Index range scan on sb using idx_stockbatch_expiry_remaining over ('2026-11-25' <= expiry_date AND 0.00 < quantity_remaining), with index condition: ((sb.quantity_remaining > 0.00) and (sb.expiry_date >= <cache>(curdate())))  (cost=22.3 rows=49) (actual time=0.0196..0.0213 rows=23 loops=1)
-    -> Filter: (poi.product_id = 4)  (cost=0.25 rows=0.0578) (actual time=658e-6..661e-6 rows=0.0435 loops=23)
-        -> Single-row index lookup on poi using PRIMARY (po_item_id = sb.po_item_id)  (cost=0.25 rows=1) (actual time=544e-6..562e-6 rows=1 loops=23)
+-> Nested loop inner join  (cost=37 rows=3.16) (actual time=0.047..0.0573 rows=1 loops=1)
+    -> Sort: sb.expiry_date, sb.batch_id  (cost=26.4 rows=58) (actual time=0.0332..0.0337 rows=24 loops=1)
+        -> Index range scan on sb using idx_stockbatch_expiry_remaining over ('2026-12-04' <= expiry_date AND 0.00 < quantity_remaining), with index condition: ((sb.quantity_remaining > 0.00) and (sb.expiry_date >= <cache>(curdate())))  (cost=26.4 rows=58) (actual time=0.0237..0.0253 rows=24 loops=1)
+    -> Filter: (poi.product_id = 4)  (cost=0.25 rows=0.0544) (actual time=913e-6..915e-6 rows=0.0417 loops=24)
+        -> Single-row index lookup on poi using PRIMARY (po_item_id = sb.po_item_id)  (cost=0.25 rows=1) (actual time=807e-6..826e-6 rows=1 loops=24)
 
 ```
 
@@ -259,13 +259,13 @@ ORDER BY sb.expiry_date, sb.batch_id
 ## 3. Performance Summary — Why These Indexes Matter
 
 1. **Eliminating `ALL` Table Scans on `SaleItem` & `Sale` (`Q1` & `Q2`):**
-   - Without secondary indexes, MySQL starts with a full table scan (`type = ALL`) on all 13,850+ rows of `SaleItem` in both `Q1` and `Q2` (`cost=30,494` for `Q1`, `cost=15,952` for `Q2`).
-   - With secondary indexes on `Q1` (`DailyProductSalesView`), MySQL drives the join from the tiny `Product` table (`20` rows) via `idx_poi_product` (`ref`), `idx_stockbatch_po_item` (`ref`, `Using index`), and `idx_saleitem_batch` (`ref`), cutting optimizer cost by ~62% and execution time significantly.
-   - On `Q2` (90-day windowed aggregation used by `ProductClassView`), `idx_sale_sold_at` enables an index **`range`** scan on `Sale` (cutting `Sale` rows examined to only the last 90 days) followed by **`ref`** lookups into `SaleItem` via `idx_saleitem_sale`, avoiding scanning older sales altogether.
+   - Without secondary indexes, MySQL starts with a full table scan (`type = ALL`) across all 13,454 rows of `SaleItem` in both `Q1` and `Q2` (`cost=29671` for `Q1`, `cost=15522` for `Q2`).
+   - With secondary indexes on `Q1` (`DailyProductSalesView`), MySQL drives the join from the tiny `Product` table (`20` rows) via `idx_poi_product` (`ref`), `idx_stockbatch_po_item` (`ref`, `Using index`), and `idx_saleitem_batch` (`ref`), cutting optimizer cost to `cost=11354` (**61.7% cost reduction**).
+   - On `Q2` (90-day windowed aggregation used by `ProductClassView`), `idx_sale_sold_at` enables an index **`range`** scan on `Sale` (cutting `Sale` rows examined to only the last 90 days) followed by **`ref`** lookups into `SaleItem` via `idx_saleitem_sale` (`cost=7294`, **53.0% cost reduction**), avoiding scanning older sales altogether.
 2. **Fast FEFO Batch Selection Under Row Locking (`Q3`):**
    - Every POS checkout line runs `SellProduct`, which queries active batches (`quantity_remaining > 0 AND expiry_date >= CURDATE()`) ordered by `(expiry_date, batch_id)`.
-   - Without secondary indexes, MySQL performs a full table scan (`type = ALL`, 1,500+ rows) across the entire `StockBatch` history (`cost=314`, `~0.30 ms`).
-   - With `idx_stockbatch_expiry_remaining (expiry_date, quantity_remaining)`, MySQL performs a tight index **`range`** scan (`Using index condition`) touching only the non-expired batches (~48 rows), cutting optimizer cost by **10x** (`cost ~30`) and execution time by **~5x** (`~0.05 ms`), minimizing lock contention under `FOR UPDATE` in `trg_saleitem_guard`.
+   - Without secondary indexes, MySQL performs a full table scan (`type = ALL`, 1,514 rows) across the entire `StockBatch` history (`cost=313`, `0.288 ms`).
+   - With `idx_stockbatch_expiry_remaining (expiry_date, quantity_remaining)`, MySQL performs a tight index **`range`** scan (`Using index condition`) touching only the non-expired batches, cutting optimizer cost to `cost=37` (**8.5x reduction**) and execution time to `0.0573 ms` (**~5.0x speedup**), minimizing lock contention under `FOR UPDATE` in `trg_saleitem_guard`.
 3. **Supporting Automated Expiry & Analytics:**
    - `idx_stockbatch_expiry_remaining` also accelerates `ExpireBatches()` (`WHERE expiry_date < CURDATE() AND quantity_remaining > 0`) and `usable_stock()`.
    - `idx_forecast_product_date (product_id, target_date)`, `idx_reorder_status (status)`, and `idx_wastage_batch (batch_id)` ensure forecast lookups, pending-suggestion dashboards, and wastage rollups stay indexed as data grows.

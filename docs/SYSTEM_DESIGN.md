@@ -166,10 +166,10 @@ The database implements seven active triggers enforcing domain constraints:
 - **`ExpireBatches()` (Procedure):** Cursor-driven batch job that logs `EXPIRED` write-offs for batches that have passed their expiration date.
 
 ### 4.3 Database Role-Based Access Control (RBAC)
-Database privileges follow the principle of least privilege using native MySQL roles:
-- `ROLE_STAFF`: Granted `SELECT` on products/stock and `EXECUTE` privileges on `SellProduct` for point-of-sale terminals.
-- `ROLE_MANAGER`: Granted operational access to create purchase orders, receive goods, adjust wastage, and approve reorder suggestions.
-- `ROLE_OWNER`: Granted administrative DDL, role granting, and full analytical query access.
+Database privileges follow the principle of least privilege using native MySQL roles (`db/schema.sql`):
+- `'STAFF'`: Granted `SELECT` on master/order/batch tables and analytical views (`SaleDetailView`, `StockView`), `SELECT, INSERT` on `Sale` and `SaleItem`, plus `EXECUTE` on `SellProduct`, `usable_stock`, and `on_order_qty`.
+- `'MANAGER'`: Granted operational `SELECT, INSERT, UPDATE, DELETE` on `grocery_db.*` plus `EXECUTE` on all 4 stored procedures and 2 functions.
+- `'OWNER'`: Granted `ALL PRIVILEGES ON grocery_db.*`.
 
 ---
 
@@ -180,14 +180,14 @@ MongoDB Community is deployed alongside MySQL to store unstructured feeds, exper
 ### 5.1 Collections Architecture
 1. **`market_prices`**:
    - Ingests daily modal, minimum, and maximum wholesale commodity prices from agricultural markets (Mandi/APMC feeds).
-   - Document structure: `{ market: "Bengaluru APMC", commodity: "Tomato", arrival_date: ISODate("..."), min_price: 24.0, max_price: 32.0, modal_price: 28.5 }`.
+   - Document structure: `{ product_id: 4, commodity: "Tomato", market: "Bengaluru APMC", date: "2026-12-03", min_price: 24.0, max_price: 32.0, modal_price: 28.5, unit: "kg" }`.
    - Used as an exogenous pricing feature in ML forecasting and for benchmark pricing in supplier scorecards.
 2. **`forecast_runs`**:
    - Stores experiment artifacts for model versioning: feature sets, training hyper-parameters, train/test holdout windows, and per-product error metrics (MAE, WAPE).
    - Document references are linked to relational forecast rows via `DemandForecast.run_ref`.
 3. **`audit_log`**:
-   - Append-only event store capturing user/terminal actions across system boundaries.
-   - Schema: `{ action: "PO_CREATED", entity_id: 1042, actor: "store_manager", details: { ... }, timestamp: ISODate("...") }`.
+   - Append-only event store capturing actor-tagged actions across system boundaries (`Manager`, `Staff`, `Owner`, `System`, `ml_forecast_pipeline`).
+   - Schema: `{ actor: "Manager", action: "PO_CREATED", entity: "PurchaseOrder", entity_id: 1042, timestamp: "2026-12-03T18:15:00", details: { ... } }`.
 
 ### 5.2 Cross-Database Joins in the Application Layer
 Because operational data is partitioned by access characteristics, analytics requiring cross-domain metrics perform coordinated aggregation in the FastAPI service:
@@ -201,27 +201,27 @@ Because operational data is partitioned by access characteristics, analytics req
 Demand forecasting operates on daily time-series data extracted from `DailyProductSalesView`:
 1. **Zero-Filled Continuity:** Missing dates are explicitly zero-filled. For slow-moving perishable items, omitted records indicate zero demand; ignoring missing dates would artificially bias sales averages upward.
 2. **Feature Engineering:**
-   - Temporal: Day of week, month, weekend binary flag, holiday/festival calendar indicator.
+   - Temporal: Day of week, weekend binary flag, festival calendar indicator.
    - Autoregressive Lags: $t-1, t-7, t-14$ daily sales.
    - Rolling Aggregations: 7-day and 28-day rolling demand means.
    - Exogenous Economic Indicators: Active catalog retail price and wholesale market modal price.
-3. **Walk-Forward Validation:** Training preserves strict temporal order. The final 28 days of available simulation history are held out as an unseen test window with no lookahead leakage.
+3. **Walk-Forward Validation:** Training preserves strict temporal order. The final 28 days of available simulation history are held out as an unseen test window (4 non-overlapping 7-day folds) with no lookahead leakage.
 4. **Model Architectures:**
    - Baseline 1: `seasonal_naive` (demand observed on the identical day of the preceding week).
    - Baseline 2: `moving_average` (7-day rolling window mean).
-   - Champion Model: `GradientBoostingRegressor` (`scikit-learn`) optimized on Huber loss for robustness against intermittent sales spikes.
+   - Champion Model: `GradientBoostingRegressor` (`scikit-learn`) optimized on `squared_error` loss (`n_estimators=120`, `learning_rate=0.05`, `max_depth=3`, `subsample=0.85`).
 
 ### 6.2 Empirical Backtest Results
-To evaluate practical operational impact, a discrete-event policy simulator (`ml/backtest_experiment.py`) replayed 28 days of held-out store operations under two replenishment policies:
-1. **Fixed Reorder-Level Policy (Baseline):** Reorders a fixed buffer when current inventory drops below historic mean daily sales $\times (\text{lead time} + 1)$.
+To evaluate practical operational impact, a discrete-event policy simulator (`ml/backtest_experiment.py`) replayed 28 days (`2026-11-06` to `2026-12-03`) of held-out store operations under two replenishment policies:
+1. **Fixed Reorder-Level Policy (Baseline):** Reorders a fixed MOQ-aligned quantity when usable + on-order inventory drops to or below historic mean daily sales $\times (\text{lead time} + 1.5)$.
 2. **Forecast-Driven ABC-Weighted Policy (Production):** Dynamically resizes reorder quantities based on GBM predictions, walk-forward MAE uncertainty estimates, and ABC classification service factors.
 
 **Quantitative Backtest Performance (`docs/backtest_results.json`):**
-- **Wastage Volume Reduction:** Decreased total spoiled inventory from **448.0 units** to **292.0 units**, a **34.82% reduction** (-156.0 units).
-- **Service Reliability / Stock-Out Days:** Reduced store-wide stock-out days from **12 days** to **1 day**, an **91.67% reduction**.
-- **Unmet Customer Demand:** Decreased lost sales volume from **26.0 units** to **1.5 units** (-94.23%).
-- **Average Inventory Footprint:** Maintained equivalent stock holding (808.48 units vs. 804.46 units, a 0.5% reduction), confirming that service improvements were achieved through predictive timing rather than overstocking.
-- **Perishable Sensitivity:** High-turnover perishables showed major improvements; for example, Coriander wastage fell from **261.0 bunches** to **56.0 bunches** (**-78.5% wastage reduction**).
+- **Wastage Volume Reduction:** Decreased total spoiled inventory from **447.5 units** to **318.0 units**, a **28.94% reduction** (-129.5 units).
+- **Service Reliability / Stock-Out Days:** Reduced store-wide stock-out days from **10 days** to **1 day**, a **90.00% reduction**.
+- **Unmet Customer Demand:** Decreased lost sales volume from **56.5 units** to **1.5 units** (-97.35%), raising mean per-SKU service level from **97.97% to 99.89%**.
+- **Average Inventory Footprint:** Maintained nearly identical stock holding (803.04 units vs. 812.30 units, +1.15% due to `2.0×` Class A safety buffers on high-value SKUs).
+- **Perishable Sensitivity:** High-turnover leafy greens showed major unit-spoilage savings; for example, Coriander wastage fell from **299.0 bunches** to **100.0 bunches** (**-66.6% wastage reduction**).
 
 ---
 
@@ -243,8 +243,8 @@ Database indexes were designed to optimize the primary high-throughput query pro
 | `WastageLog` | `idx_wastage_batch (batch_id)` | Spoilage attribution and net profit reconciliation |
 
 ### Performance Benchmark Highlights (Detailed in `docs/explain_report.md`)
-- **Full Table Scan Elimination (`SaleItem` / `Sale`):** On 90-day windowed sales aggregations (`ProductClassView`), the composite query shifted from an unindexed full table scan across 13,600+ rows (`cost = 15,522`) to an index `range` scan on `Sale.sold_at` driving index `ref` lookups into `SaleItem` (`cost = 7,733`, **50.2% cost reduction**).
-- **Hot-Path FEFO Batch Allocation:** The cursor query driving `SellProduct` shifted from a full table scan and filesort across `StockBatch` (`cost = 309`, latency 0.28 ms) to a tight range scan over `idx_stockbatch_expiry_remaining` (`cost = 31.3`, latency 0.04 ms), delivering a **10x optimizer cost reduction** and **~7x lower execution latency**, critically minimizing lock contention under `FOR UPDATE`.
+- **Full Table Scan Elimination (`SaleItem` / `Sale`):** On 90-day windowed sales aggregations (`ProductClassView`), the composite query shifted from an unindexed full table scan across 13,454 rows (`cost = 15,522`) to an index `range` scan on `Sale.sold_at` driving index `ref` lookups into `SaleItem` (`cost = 7,294`, **53.0% cost reduction**).
+- **Hot-Path FEFO Batch Allocation:** The cursor query driving `SellProduct` shifted from a full table scan and filesort across `StockBatch` (`cost = 313`, latency `0.288 ms`) to a tight range scan over `idx_stockbatch_expiry_remaining` (`cost = 37`, latency `0.0573 ms`), delivering an **8.5x optimizer cost reduction** and **~5.0x lower execution latency**, critically minimizing lock contention under `FOR UPDATE`.
 
 ---
 
@@ -265,6 +265,6 @@ Database indexes were designed to optimize the primary high-throughput query pro
 ```
 
 ### Security & Operational Considerations
-1. **Connection Pooling:** Relational database connections are managed via thread-safe `mysql.connector.pooling.MySQLConnectionPool` with automatic context-managed cursor checkout and cleanup.
+1. **Explicit Transaction & Connection Lifecycle:** Relational database connections are managed via `mysql_cursor()` (`backend/db.py`) with `autocommit=False`, automatic commit/rollback handling, and guaranteed cursor/connection cleanup on exit.
 2. **Transaction Boundaries:** Financial and inventory mutations (e.g., POS checkouts and PO approvals) run inside explicit `START TRANSACTION ... COMMIT` blocks with rollback handlers on SQLEXCEPTION.
 3. **Environment Isolation:** Database credentials and operational ports are decoupled into `.env` configurations.

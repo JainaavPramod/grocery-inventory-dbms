@@ -636,6 +636,12 @@ select {
   padding: 0.45rem 0.5rem;
 }
 
+.suggestions-table th {
+  white-space: normal;
+  line-height: 1.2;
+  font-size: 0.74rem;
+}
+
 .suggestions-table .cell-product {
   white-space: normal;
   min-width: 120px;
@@ -875,6 +881,10 @@ td.wrap-cell {
   position: relative;
   width: 100%;
   height: 290px;
+}
+
+.chart-container canvas {
+  display: block;
 }
 
 .chart-container.chart-tall {

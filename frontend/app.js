@@ -1275,7 +1275,7 @@ function renderScorecard(scData) {
           <td class="num">${fmtCurrency(r.effective_cost)}</td>
           <td class="num"><strong>${fmtNum(r.score, 1)}</strong></td>
           <td class="num">${fmtPct(r.supplier_wastage_pct)}</td>
-          <td class="num">${r.mandi_modal_price ? fmtCurrency(r.mandi_modal_price) : "—"}</td>
+          <td class="num">${r.mandi_modal_price !== null && r.mandi_modal_price !== undefined ? fmtCurrency(r.mandi_modal_price) : "—"}</td>
           <td class="num">${mandiBadge}</td>
         </tr>
       `;

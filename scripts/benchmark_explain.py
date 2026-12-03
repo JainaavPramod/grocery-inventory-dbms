@@ -337,17 +337,43 @@ def main() -> int:
             "",
         ])
 
+    import re
+
+    def _extract_root_cost_time(analyze_text: str) -> tuple[str, str]:
+        m_cost = re.search(r"cost=([0-9]+(?:\.[0-9]+)?)", analyze_text)
+        m_time = re.search(r"actual time=[0-9.eE+-]+\.\.([0-9.eE+-]+)", analyze_text)
+        return (
+            m_cost.group(1) if m_cost else "N/A",
+            m_time.group(1) if m_time else "N/A",
+        )
+
+    def _extract_first_join_cost(analyze_text: str) -> str:
+        # First line with cost= (useful for Q1/Q2/Q3)
+        m = re.search(r"cost=([0-9]+(?:\.[0-9]+)?)", analyze_text)
+        return m.group(1) if m else "N/A"
+
+    q1_b_cost = _extract_first_join_cost(before["Q1"]["analyze"])
+    q1_a_cost = _extract_first_join_cost(after["Q1"]["analyze"])
+    q2_b_cost = _extract_first_join_cost(before["Q2"]["analyze"])
+    q2_a_cost = _extract_first_join_cost(after["Q2"]["analyze"])
+    q3_b_cost, q3_b_ms = _extract_root_cost_time(before["Q3"]["analyze"])
+    q3_a_cost, q3_a_ms = _extract_root_cost_time(after["Q3"]["analyze"])
+    q1_pct = round(100.0 * (1.0 - float(q1_a_cost) / float(q1_b_cost)), 1)
+    q2_pct = round(100.0 * (1.0 - float(q2_a_cost) / float(q2_b_cost)), 1)
+    q3_cost_x = round(float(q3_b_cost) / float(q3_a_cost), 1)
+    q3_time_x = round(float(q3_b_ms) / float(q3_a_ms), 1)
+
     md_parts.extend([
         "## 3. Performance Summary — Why These Indexes Matter",
         "",
         "1. **Eliminating `ALL` Table Scans on `SaleItem` & `Sale` (`Q1` & `Q2`):**",
-        "   - Without secondary indexes, MySQL starts with a full table scan (`type = ALL`) on all 13,850+ rows of `SaleItem` in both `Q1` and `Q2` (`cost=30,494` for `Q1`, `cost=15,952` for `Q2`).",
-        "   - With secondary indexes on `Q1` (`DailyProductSalesView`), MySQL drives the join from the tiny `Product` table (`20` rows) via `idx_poi_product` (`ref`), `idx_stockbatch_po_item` (`ref`, `Using index`), and `idx_saleitem_batch` (`ref`), cutting optimizer cost by ~62% and execution time significantly.",
-        "   - On `Q2` (90-day windowed aggregation used by `ProductClassView`), `idx_sale_sold_at` enables an index **`range`** scan on `Sale` (cutting `Sale` rows examined to only the last 90 days) followed by **`ref`** lookups into `SaleItem` via `idx_saleitem_sale`, avoiding scanning older sales altogether.",
+        f"   - Without secondary indexes, MySQL starts with a full table scan (`type = ALL`) across all {row_counts['SaleItem']:,d} rows of `SaleItem` in both `Q1` and `Q2` (`cost={q1_b_cost}` for `Q1`, `cost={q2_b_cost}` for `Q2`).",
+        f"   - With secondary indexes on `Q1` (`DailyProductSalesView`), MySQL drives the join from the tiny `Product` table (`{row_counts['Product']}` rows) via `idx_poi_product` (`ref`), `idx_stockbatch_po_item` (`ref`, `Using index`), and `idx_saleitem_batch` (`ref`), cutting optimizer cost to `cost={q1_a_cost}` (**{q1_pct}% cost reduction**).",
+        f"   - On `Q2` (90-day windowed aggregation used by `ProductClassView`), `idx_sale_sold_at` enables an index **`range`** scan on `Sale` (cutting `Sale` rows examined to only the last 90 days) followed by **`ref`** lookups into `SaleItem` via `idx_saleitem_sale` (`cost={q2_a_cost}`, **{q2_pct}% cost reduction**), avoiding scanning older sales altogether.",
         "2. **Fast FEFO Batch Selection Under Row Locking (`Q3`):**",
         "   - Every POS checkout line runs `SellProduct`, which queries active batches (`quantity_remaining > 0 AND expiry_date >= CURDATE()`) ordered by `(expiry_date, batch_id)`.",
-        "   - Without secondary indexes, MySQL performs a full table scan (`type = ALL`, 1,500+ rows) across the entire `StockBatch` history (`cost=314`, `~0.30 ms`).",
-        "   - With `idx_stockbatch_expiry_remaining (expiry_date, quantity_remaining)`, MySQL performs a tight index **`range`** scan (`Using index condition`) touching only the non-expired batches (~48 rows), cutting optimizer cost by **10x** (`cost ~30`) and execution time by **~5x** (`~0.05 ms`), minimizing lock contention under `FOR UPDATE` in `trg_saleitem_guard`.",
+        f"   - Without secondary indexes, MySQL performs a full table scan (`type = ALL`, {row_counts['StockBatch']:,d} rows) across the entire `StockBatch` history (`cost={q3_b_cost}`, `{float(q3_b_ms):.3f} ms`).",
+        f"   - With `idx_stockbatch_expiry_remaining (expiry_date, quantity_remaining)`, MySQL performs a tight index **`range`** scan (`Using index condition`) touching only the non-expired batches, cutting optimizer cost to `cost={q3_a_cost}` (**{q3_cost_x}x reduction**) and execution time to `{float(q3_a_ms):.4f} ms` (**~{q3_time_x}x speedup**), minimizing lock contention under `FOR UPDATE` in `trg_saleitem_guard`.",
         "3. **Supporting Automated Expiry & Analytics:**",
         "   - `idx_stockbatch_expiry_remaining` also accelerates `ExpireBatches()` (`WHERE expiry_date < CURDATE() AND quantity_remaining > 0`) and `usable_stock()`.",
         "   - `idx_forecast_product_date (product_id, target_date)`, `idx_reorder_status (status)`, and `idx_wastage_batch (batch_id)` ensure forecast lookups, pending-suggestion dashboards, and wastage rollups stay indexed as data grows.",

@@ -4,9 +4,10 @@
 [![MySQL 8.0](https://img.shields.io/badge/MySQL-8.0+-4479A1?logo=mysql&logoColor=white)](https://www.mysql.com/)
 [![MongoDB](https://img.shields.io/badge/MongoDB-Community-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-1.6+-F7931E?logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 An enterprise-grade, perishable-aware grocery supply chain management and replenishment system. The platform combines a **3NF MySQL 8.0** transactional core enforcing database-level business invariants, a **MongoDB** document store for high-frequency external market price feeds and audit trails, and a **closed-loop machine learning replenishment engine** (`GradientBoostingRegressor`) that generates automated, safety-stock-adjusted purchase orders directly into the database.
+
+**Key Documentation & Artifacts:** [System Design (`docs/SYSTEM_DESIGN.md`)](docs/SYSTEM_DESIGN.md) &bull; [Indexing & EXPLAIN Report (`docs/explain_report.md`)](docs/explain_report.md) &bull; [Backtest Results JSON (`docs/backtest_results.json`)](docs/backtest_results.json) &bull; [Database Schema (`db/schema.sql`)](db/schema.sql)
 
 ---
 
@@ -26,11 +27,11 @@ An enterprise-grade, perishable-aware grocery supply chain management and replen
 ```mermaid
 flowchart TB
     subgraph Client["Presentation Layer (Zero-Build Vanilla JS)"]
-        UI["Single-Page Dashboard\n(Billing, Procurement, Replenishment, Analytics)"]
+        UI["Single-Page 4-Tab Dashboard\n(Billing FEFO, Procurement, AI Replenishment, Analytics & Audit)"]
     end
 
     subgraph Service["Application Services Layer (FastAPI & Python 3.11+)"]
-        API["FastAPI REST Endpoints\n(/api/pos, /api/procurement, /api/replenishment, /api/analytics)"]
+        API["FastAPI REST Endpoints\n(/api/sales, /api/stock, /api/purchase-orders, /api/suggestions, /api/analytics)"]
         ML["ML Pipeline (scikit-learn)\nWalk-Forward GBM & Baseline Forecasting"]
         Sim["Discrete-Event Policy Backtester\n(Fixed ROP vs. Forecast ABC-Weighted)"]
     end
@@ -52,7 +53,7 @@ flowchart TB
     end
 
     UI <-->|HTTP / JSON| API
-    API <-->|mysql-connector connection pool| Relational
+    API <-->|mysql-connector (explicit txn context)| Relational
     API <-->|pymongo| Document
     ML -->|Pulls 180d sales| Views
     ML -->|Pulls mandi wholesale prices| MP
@@ -105,7 +106,19 @@ erDiagram
 - **4 Stored Procedures:** `SellProduct` (FEFO cursor sales allocation), `GenerateReorderSuggestions` (ML replenishment calculations), `ApproveSuggestion` (atomic PO generation), `ExpireBatches` (batch expiry sweep).
 - **1 Scheduled Event:** `ev_expire_batches` (`ON SCHEDULE EVERY 1 DAY`).
 - **7 Views:** `SaleDetailView`, `StockView`, `DailyProductSalesView`, `SupplierScoreView`, `ForecastAccuracyView`, `ProductClassView`, `ProductProfitView`.
-- **Role-Based Access Control (RBAC):** Native MySQL roles (`ROLE_OWNER`, `ROLE_MANAGER`, `ROLE_STAFF`) applying the principle of least privilege.
+- **10 Secondary Indexes:** `idx_stockbatch_expiry_remaining`, `idx_stockbatch_po_item`, `idx_poi_product`, `idx_poi_po`, `idx_saleitem_batch`, `idx_saleitem_sale`, `idx_sale_sold_at`, `idx_forecast_product_date`, `idx_reorder_status`, `idx_wastage_batch`.
+- **Role-Based Access Control (RBAC):** Native MySQL roles (`'OWNER'`, `'MANAGER'`, `'STAFF'`) applying the principle of least privilege.
+
+---
+
+## Dashboard UI (4 Operational & Analytical Tabs)
+
+The zero-build dashboard (`frontend/index.html`, `frontend/app.js`, `frontend/styles.css`) connects directly to the FastAPI backend, displays live MySQL + MongoDB health status, tags mutations with the selected `Actor (Audit Log)` (`Manager`, `Staff`, or `Owner`), and exposes inline SQL / MongoDB query panels alongside live workflows:
+
+1. **1. Billing (FEFO) & Inventory:** Multi-item FEFO POS checkout (`SellProduct()`), batch split receipt display, on-demand `Clear Expired Stock Now` (`ExpireBatches()`), manual `SPOILED`/`DAMAGED` wastage write-off form, **Near-Expiry Markdown Candidates** table, and searchable **Active Stock Batches** (`StockView`) with `Expires Today` / `1d left` / `2d left` alerts.
+2. **2. Procurement & Receiving:** **Suppliers & Food-Safety Licences** compliance table (expired licences in red, `<30d` in amber), licence-gated **Create Purchase Order** (`trg_po_license_check`), **Goods Receipt & Quality Grading** (`A`/`B`/`C`, rejected qty, auto-expiry), and **Purchase Orders & Line Items** progress table.
+3. **3. AI Replenishment & Approvals:** On-demand **Run ML Forecast Pipeline**, **Regenerate Reorder Suggestions** (`GenerateReorderSuggestions`), ABC safety-stock scaling legend (`2.0×`, `1.6×`, `1.0×`), and **Reorder Suggestions** queue with one-click **Approve** (`ApproveSuggestion` atomic PO creation) and **Reject** actions.
+4. **4. Analytics & Audit:** Plain-English **Glossary & Abbreviations**, interactive **Forecast vs. Actuals** Chart.js curve (28d history + 14d horizon per SKU), **AI Ordering vs. Fixed Ordering** backtest comparison KPIs and charts, **Net Profit vs. Wastage & Rejects** chart + Class A Margin Leakage alerts, **ABC–XYZ Matrix**, **XYZ Wastage Breakdown**, **Supplier Scorecard & Mandi Price Benchmark** (`Price vs. Mandi`), and **MongoDB Audit Log (Latest 20 Actions)**.
 
 ---
 
@@ -113,21 +126,21 @@ erDiagram
 
 ### 1. FEFO Point-of-Sale Billing
 When a customer checkout occurs:
-1. The client sends product ID, requested quantity, and unit price to `/api/pos/sell`.
+1. The client sends product ID, requested quantity, and optional unit price to `POST /api/sales`.
 2. Stored procedure `SellProduct` opens a cursor over `StockBatch` ordered by `expiry_date ASC, batch_id ASC`.
 3. The cursor iterates across active batches, creating individual `SaleItem` records.
 4. Before insertion, trigger `trg_saleitem_guard` locks each batch row (`FOR UPDATE`) and validates that the batch is unexpired and possesses sufficient remaining quantity.
 5. Trigger `trg_saleitem_deduct` decrements `StockBatch.quantity_remaining`.
-6. If the entire requested quantity cannot be fulfilled from non-expired stock, the procedure raises an exception (`SQLSTATE 45000: Insufficient stock`), cleanly rolling back the transaction.
+6. If the entire requested quantity cannot be fulfilled from non-expired stock, the procedure raises an exception (`SQLSTATE 45000: Insufficient stock`), cleanly rolling back the transaction and returning HTTP 400 JSON.
 
 ### 2. Licence-Gated Procurement & Quality Receiving
-1. When a purchase order is submitted (`/api/procurement/purchase-orders`), trigger `trg_po_license_check` checks the vendor's record in `Supplier`. If `license_valid_until < CURDATE()` or `status = 'SUSPENDED'`, the insert is blocked with `SQLSTATE 45000`.
-2. Upon delivery, the receiving supervisor inspects goods and records accepted volume, rejected volume, and assigned quality grade (`A`, `B`, or `C`) via `/api/procurement/receive-batch`.
-3. Trigger `trg_batch_init` automatically assigns `expiry_date = received_on + shelf_life_days` and initializes `quantity_remaining = quantity_received`.
+1. When a purchase order is submitted (`POST /api/purchase-orders`), trigger `trg_po_license_check` checks the vendor's record in `Supplier`. If `license_valid_until < CURDATE()` or `status = 'SUSPENDED'`, the insert is blocked with `SQLSTATE 45000` (returned as HTTP 400).
+2. Upon delivery, the receiving supervisor inspects goods and records accepted volume, rejected volume, and assigned quality grade (`A`, `B`, or `C`) via `POST /api/receipts`.
+3. Trigger `trg_batch_init` automatically assigns `expiry_date = received_on + shelf_life_days` (if not provided) and initializes `quantity_remaining = quantity_received`.
 4. Trigger `trg_batch_received` increments `PurchaseOrderItem.quantity_received` and transitions the parent PO status to `PARTIALLY_RECEIVED` or `RECEIVED`.
 
 ### 3. Automated Expiry Maintenance
-1. Scheduled event `ev_expire_batches` triggers daily at midnight to execute `ExpireBatches()`.
+1. Scheduled event `ev_expire_batches` triggers daily (`ON SCHEDULE EVERY 1 DAY`) to execute `ExpireBatches()` (and can be triggered on demand via `POST /api/wastage/expire-now`).
 2. The procedure scans all batches where `expiry_date < CURDATE() AND quantity_remaining > 0`.
 3. For every expired batch, it writes an entry into `WastageLog` with `reason = 'EXPIRED'`.
 4. Trigger `trg_wastage_deduct` decrements `StockBatch.quantity_remaining` to zero, instantly removing expired stock from active POS visibility.
@@ -140,7 +153,7 @@ When a customer checkout occurs:
    $$\text{reorder\_need} = \text{forecast\_demand} + \text{safety\_stock} - \text{usable\_stock} - \text{on\_order\_qty}$$
    where $\text{service\_factor}$ dynamically scales by ABC revenue class ($2.0$ for Class A, $1.6$ for Class B, $1.0$ for Class C).
 3. Quantities are rounded up to the vendor's Minimum Order Quantity (MOQ) and queued in `ReorderSuggestion`.
-4. Store managers review proposed orders on the dashboard and trigger `/api/replenishment/suggestions/{id}/approve`, which executes `ApproveSuggestion` to generate a confirmed purchase order atomically.
+4. Store managers review proposed orders on the dashboard and trigger `POST /api/suggestions/{suggestion_id}/approve`, which executes `ApproveSuggestion` to generate a confirmed purchase order atomically.
 
 ### 5. Operational Analytics & Compliance Monitoring
 - **Baseline Comparison Audit:** Tracks products where the gradient boosting model outperforms or lags the seasonal-naive baseline to maintain visibility on forecasting reliability.
@@ -158,22 +171,23 @@ The machine learning pipeline evaluates three candidate model architectures on a
 3. `gbm`: `GradientBoostingRegressor` trained on calendar features, autoregressive lags ($t-1, t-7, t-14$), rolling statistics, catalog retail prices, and wholesale Mandi modal prices.
 
 ### Empirical 28-Day Simulation Comparison
-A discrete-event inventory backtest simulator (`ml/backtest_experiment.py`) replayed 28 days of held-out store operations across all 20 SKUs, comparing a standard **Fixed Reorder-Level Policy (Fixed ROP)** against the **Forecast-Driven ABC-Weighted Policy**.
+A discrete-event inventory backtest simulator (`ml/backtest_experiment.py`) replayed 28 days of held-out store operations (`2026-11-06` to `2026-12-03`) across all 20 SKUs, comparing a standard **Fixed Reorder-Level Policy (Fixed ROP)** against the **Forecast-Driven ABC-Weighted Policy**.
 
-The empirical results from [`docs/backtest_results.json`](docs/backtest_results.json) show substantial efficiency and availability gains:
+The empirical results from [`docs/backtest_results.json`](docs/backtest_results.json) show substantial spoilage-volume and stock-out reductions:
 
 | Metric | Fixed Reorder Policy | Forecast-Driven ABC Policy | Absolute Delta | Relative Change |
 |---|---:|---:|---:|---:|
-| **Total Spoilage Quantity** | 448.0 units | 292.0 units | **-156.0 units** | **-34.82%** |
-| **Store-Wide Stock-Out Days** | 12 days | 1 day | **-11 days** | **-91.67%** |
-| **Unmet Customer Demand** | 26.0 units | 1.5 units | **-24.5 units** | **-94.23%** |
-| **Average Daily Stock Held** | 808.48 units | 804.46 units | **-4.02 units** | **-0.50%** |
-| **Total Replenishment Orders** | 162 orders | 414 orders | +252 orders | +155.5% (smaller, frequent cycles) |
+| **Total Spoilage Quantity** | 447.5 units | 318.0 units | **-129.5 units** | **-28.94%** |
+| **Total Wastage Cost (INR)** | ₹7,164.83 | ₹8,625.60 | +₹1,460.77 | +20.39% |
+| **Store-Wide Stock-Out Days** | 10 days | 1 day | **-9 days** | **-90.00%** |
+| **Unmet Customer Demand** | 56.5 units | 1.5 units | **-55.0 units** | **-97.35%** |
+| **Average Daily Stock Held** | 803.04 units | 812.30 units | +9.26 units | +1.15% |
+| **Total Replenishment Orders** | 156 orders | 404 orders | +248 orders | +159.0% (smaller, frequent cycles) |
 
 #### Key Operational Insights
-- **Spoilage Collapse in Perishables:** Rapidly spoiling items achieved dramatic wastage reductions without stock-outs. Coriander (2-day shelf life) wastage fell from **261.0 bunches to 56.0 bunches (-78.5%)**, and Spinach (3-day shelf life) wastage dropped from **45.0 bunches to 29.0 bunches (-35.6%)**.
-- **Near-Perfect Service Reliability:** Stock-outs were virtually eliminated across all 20 products, improving overall catalog availability from 98.2% to 99.9% while holding 0.5% less average inventory.
-- **Frequent Right-Sized Batches:** The model achieved these savings by shifting procurement from infrequent, bulky orders to dynamic, MOQ-aligned deliveries synchronized with predicted demand windows.
+- **Spoilage Collapse in Fast-Moving Leafy Greens:** Rapidly spoiling items achieved dramatic wastage reductions without stock-outs. Coriander (2-day shelf life) wastage fell from **299.0 bunches to 100.0 bunches (-66.6%)**.
+- **Near-Perfect Service Reliability:** Mean per-SKU service level across all 20 products improved from **97.97% to 99.89%** while cutting unmet customer demand by **97.35%** (total stock-out days down from 10 to 1) with nearly identical average daily stock (+1.15% due to `2.0×` Class A safety buffers on high-value SKUs).
+- **Frequent Right-Sized Batches:** The model achieved these availability and unit-spoilage gains by shifting procurement from infrequent, bulky orders to dynamic, MOQ-aligned deliveries synchronized with predicted demand windows.
 
 ---
 
@@ -182,14 +196,15 @@ The empirical results from [`docs/backtest_results.json`](docs/backtest_results.
 To ensure sub-millisecond latencies on checkout transactions and fast analytical rollups, ten secondary indexes were profiled using `EXPLAIN` and `EXPLAIN ANALYZE` against an unindexed baseline schema (`docs/explain_report.md`):
 
 1. **Elimination of Full Table Scans on High-Volume Sales:**
-   - In 90-day sales aggregations (`ProductClassView`), the unindexed engine performed a full table scan (`type = ALL`) across all 13,600+ rows of `SaleItem` (`cost = 15,522`).
-   - With secondary indexes, MySQL performs an index range scan on `Sale.sold_at` (`idx_sale_sold_at`) driving indexed lookups into `SaleItem` (`idx_saleitem_sale`), reducing query cost to `cost = 7,733` (**50.2% cost reduction**).
+   - In 90-day sales aggregations (`ProductClassView`), the unindexed engine performed a full table scan (`type = ALL`) across all 13,454 rows of `SaleItem` (`cost = 15,522`).
+   - With secondary indexes, MySQL performs an index range scan on `Sale.sold_at` (`idx_sale_sold_at`) driving indexed lookups into `SaleItem` (`idx_saleitem_sale`), reducing query cost to `cost = 7,294` (**53.0% cost reduction**).
 2. **Hot-Path FEFO Batch Allocation Optimization (`SellProduct`):**
-   - The cursor query selecting candidate batches for Tomato (`product_id = 4`) previously performed a full table scan and filesort across `StockBatch` (`cost = 309`, latency 0.28 ms).
-   - Applying composite index `idx_stockbatch_expiry_remaining (expiry_date, quantity_remaining)` enabled an index range scan with condition pushdown (`cost = 31.3`, latency 0.04 ms), delivering a **10x cost reduction** and **~7x latency improvement**, critically minimizing row lock contention under concurrent checkouts.
+   - The cursor query selecting candidate batches for Tomato (`product_id = 4`) previously performed a full table scan and filesort across `StockBatch` (`cost = 313`, latency `0.288 ms`).
+   - Applying composite index `idx_stockbatch_expiry_remaining (expiry_date, quantity_remaining)` enabled an index range scan with condition pushdown (`cost = 37`, latency `0.0573 ms`), delivering an **8.5x cost reduction** and **~5.0x latency improvement**, critically minimizing row lock contention under concurrent checkouts.
 
-For detailed query execution trees and cost comparisons, refer to the full benchmark report:
-📄 **[MySQL Indexing & EXPLAIN Benchmark Report](docs/explain_report.md)**
+For detailed query execution trees, cost comparisons, and architecture specifications, refer to:
+- 📄 **[MySQL Indexing & EXPLAIN Benchmark Report](docs/explain_report.md)**
+- 📄 **[System Architecture & Technical Design Document](docs/SYSTEM_DESIGN.md)**
 
 ---
 
@@ -199,7 +214,7 @@ For detailed query execution trees and cost comparisons, refer to the full bench
 |---|---|---|
 | **Relational DBMS** | MySQL 8.0+ | ACID transactions, triggers, procedures, functions, window functions, RBAC |
 | **Document Store** | MongoDB Community 7.0+ | Time-series Mandi feeds, model experiment run metadata, append-only audit trail |
-| **Backend API** | Python 3.11+, FastAPI, Uvicorn | High-performance asynchronous API, Pydantic validation, connection pooling |
+| **Backend API** | Python 3.11+, FastAPI, Uvicorn | High-performance API, Pydantic validation, context-managed DB transactions |
 | **ML & Analytics** | scikit-learn, pandas, numpy | Gradient Boosting, time-series lag feature extraction, policy backtesting |
 | **Frontend UI** | HTML5, Modern CSS, Vanilla JS, Chart.js v4 | Clean single-page dashboard with zero build-step or bundler dependencies |
 | **Testing & Simulation** | pytest, FastAPI TestClient, Faker | Full coverage for API routes, database triggers, procedures, and data generation |
@@ -228,10 +243,9 @@ Create a local environment file from the provided template:
 ```bash
 cp .env.example .env
 ```
-Default configuration values in `.env`:
+Default configuration values in `.env` (matching `.env.example`):
 ```ini
 MYSQL_HOST=localhost
-MYSQL_PORT=3306
 MYSQL_USER=root
 MYSQL_PASSWORD=
 MYSQL_DB=grocery_db
@@ -271,30 +285,40 @@ pytest -v
 
 ## Core API Endpoints
 
+### Health & Master Data
+- `GET /api/health`: Verify live MySQL and MongoDB connectivity.
+- `GET /api/products`: List products with `usable_stock`, `on_order_qty`, and 90-day ABC–XYZ class.
+
 ### Point of Sale & Inventory
-- `POST /api/pos/sell`: Process a customer checkout via multi-batch FEFO cursor allocation (`SellProduct`).
-- `GET /api/inventory/stock`: List active inventory batches sorted in FEFO order (`StockView`).
-- `POST /api/inventory/wastage`: Record manual spoilage or damage write-offs (`trg_wastage_guard`).
-- `POST /api/inventory/expire-batches`: Trigger batch expiry sweep procedure (`ExpireBatches`).
+- `POST /api/sales`: Process an atomic multi-line customer checkout via FEFO cursor allocation (`SellProduct`).
+- `GET /api/sales/recent`: Return recent sales with line-item batch allocations (`SaleDetailView`).
+- `GET /api/stock`: List active inventory batches sorted in FEFO order (`StockView`).
+- `POST /api/wastage`: Record manual `SPOILED` or `DAMAGED` write-offs (`trg_wastage_guard`).
+- `POST /api/wastage/expire-now`: Trigger batch expiry sweep procedure on demand (`ExpireBatches`).
 
 ### Procurement & Quality Ingestion
-- `GET /api/procurement/suppliers`: Retrieve vendor registry with compliance status and licence validity.
-- `POST /api/procurement/purchase-orders`: Create a new purchase order (`trg_po_license_check`).
-- `POST /api/procurement/receive-batch`: Record delivery, assign quality grades (`A`/`B`/`C`), log rejected quantities, and initialize batch.
+- `GET /api/suppliers`: Retrieve vendor registry with compliance status and licence validity flags.
+- `GET /api/suppliers/{supplier_id}/products`: List products, agreed prices, and MOQs offered by a supplier.
+- `GET /api/purchase-orders`: List purchase order headers and line items.
+- `POST /api/purchase-orders`: Create a new purchase order (`trg_po_license_check`).
+- `POST /api/receipts`: Record delivery, assign quality grades (`A`/`B`/`C`), log rejected quantities, and initialize batch.
 
 ### ML Replenishment & Decision Approval
-- `GET /api/replenishment/suggestions`: Retrieve generated replenishment proposals with safety stock and coverage metrics.
-- `POST /api/replenishment/regenerate`: Recompute reorder suggestions via procedure `GenerateReorderSuggestions`.
-- `POST /api/replenishment/suggestions/{id}/approve`: Atomically approve a pending suggestion into a confirmed purchase order (`ApproveSuggestion`).
-- `POST /api/replenishment/forecast/run`: Trigger on-demand walk-forward forecast model training.
+- `GET /api/suggestions`: Retrieve generated replenishment proposals with safety stock and coverage metrics.
+- `POST /api/suggestions/generate`: Recompute reorder suggestions via procedure `GenerateReorderSuggestions`.
+- `POST /api/suggestions/{suggestion_id}/approve`: Atomically approve a pending suggestion into a confirmed purchase order (`ApproveSuggestion`).
+- `POST /api/suggestions/{suggestion_id}/reject`: Reject a pending reorder suggestion.
+- `POST /api/forecast/run`: Trigger on-demand walk-forward forecast model training (`ml/forecast_pipeline.py`).
 
 ### Operational Analytics & Benchmarks
 - `GET /api/analytics/supplier-scorecard`: Cross-database join of supplier reliability against Mandi wholesale modal benchmarks.
 - `GET /api/analytics/abc-xyz`: 90-day ABC revenue share and XYZ demand variability classification matrix (`ProductClassView`).
 - `GET /api/analytics/profitability`: Product-level revenue, COGS, wastage cost, and net profit margins (`ProductProfitView`).
 - `GET /api/analytics/forecast-accuracy`: Model MAE/WAPE error comparisons between Gradient Boosting and baseline models.
+- `GET /api/analytics/forecast-series/{product_id}`: Daily actuals plus GBM & seasonal-naive predictions (28d past + 14d future) for Chart.js.
 - `GET /api/analytics/markdown-candidates`: Identify batches expiring within 48 hours holding surplus inventory above predicted sales.
-- `GET /api/audit/logs`: Retrieve chronological actor-tagged operational event history from MongoDB `audit_log`.
+- `GET /api/analytics/backtest`: Serve `docs/backtest_results.json`.
+- `GET /api/audit-log`: Retrieve chronological actor-tagged operational event history from MongoDB `audit_log` (default latest 20 entries).
 
 ---
 
@@ -304,7 +328,7 @@ pytest -v
 grocery-inventory-dbms/
 ├── backend/
 │   ├── __init__.py
-│   ├── db.py                    # MySQL connection pool, MongoDB client & audit logger
+│   ├── db.py                    # MySQL & MongoDB connection helpers, JSON serializer & audit logger
 │   └── main.py                  # FastAPI REST routes, error handlers & static UI mounting
 ├── db/
 │   └── schema.sql               # 11 3NF tables, 7 triggers, 4 procedures, 2 functions, 1 event, 7 views
@@ -335,7 +359,6 @@ grocery-inventory-dbms/
 │   └── test_db_objects.py       # Direct MySQL procedure, function, trigger & view assertions
 ├── .env.example                 # Environment configuration template
 ├── .gitignore
-├── LICENSE                      # MIT Open Source License
 └── requirements.txt             # Python dependencies
 ```
 
@@ -343,7 +366,10 @@ grocery-inventory-dbms/
 
 ## System Diagrams
 
-Print-ready, high-resolution diagrams exported from the design pipeline (`scripts/generate_diagrams.py`, `scripts/generate_dfd.py`).
+Print-ready, high-resolution diagrams exported from the design pipeline ([`scripts/generate_diagrams.py`](scripts/generate_diagrams.py), [`scripts/generate_dfd.py`](scripts/generate_dfd.py)):
+- [Entity-Relationship Diagram (`docs/er_diagram.png`)](docs/er_diagram.png)
+- [ER-to-Relational Schema Mapping (`docs/er_mapping.png`)](docs/er_mapping.png)
+- [Level 0 DFD (`docs/dfd_level0.png`)](docs/dfd_level0.png) &bull; [Level 1 DFD (`docs/dfd_level1.png`)](docs/dfd_level1.png) &bull; [Level 2 DFD (`docs/dfd_level2.png`)](docs/dfd_level2.png)
 
 ### Entity-Relationship Diagram
 ![ER Diagram](docs/er_diagram.png)
@@ -358,9 +384,3 @@ Print-ready, high-resolution diagrams exported from the design pipeline (`script
 | **Level 0** | ![DFD Level 0](docs/dfd_level0.png) | Context Diagram — system boundary and external entities |
 | **Level 1** | ![DFD Level 1](docs/dfd_level1.png) | Major subsystem processes and primary data stores |
 | **Level 2** | ![DFD Level 2](docs/dfd_level2.png) | Detailed decomposition of core processing flows |
-
----
-
-## License
-
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
