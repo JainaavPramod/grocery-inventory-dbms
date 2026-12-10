@@ -1,6 +1,15 @@
 "use strict";
 
+const AUTH_SESSION_KEY = "grocery_auth_session";
+const VALID_ROLES = {
+  staff: "Staff",
+  manager: "Manager",
+  owner: "Owner",
+};
+
 const state = {
+  user: null,
+  healthData: null,
   products: [],
   suppliers: [],
   stock: [],
@@ -13,11 +22,37 @@ const state = {
 };
 
 // ---------------------------------------------------------------------------
-// Utilities
+// Utilities & Session Helpers
 // ---------------------------------------------------------------------------
 
 function getActor() {
-  return document.getElementById("actor-select").value || "Manager";
+  return state.user?.role || "Manager";
+}
+
+function isStaffRole() {
+  return state.user?.username === "staff";
+}
+
+function getStoredSession() {
+  try {
+    const raw = sessionStorage.getItem(AUTH_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const username = String(parsed?.username || "").trim().toLowerCase();
+    const expectedRole = VALID_ROLES[username];
+    if (!expectedRole) return null;
+    return { username, role: expectedRole };
+  } catch {
+    return null;
+  }
+}
+
+function saveSession(user) {
+  sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(user));
+}
+
+function clearSession() {
+  sessionStorage.removeItem(AUTH_SESSION_KEY);
 }
 
 function escapeHtml(val) {
@@ -53,9 +88,14 @@ function formatTimestamp(ts) {
 }
 
 async function apiFetch(url, options = {}) {
+  const headers = {
+    "Content-Type": "application/json",
+    ...(state.user?.role ? { "X-Actor": state.user.role } : {}),
+    ...(options.headers || {}),
+  };
   const res = await fetch(url, {
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
     ...options,
+    headers,
   });
   let body = null;
   const text = await res.text();
@@ -147,16 +187,29 @@ function createChart(key, canvasId, config) {
 // Health & Navigation Tabs
 // ---------------------------------------------------------------------------
 
-async function loadHealth() {
+function renderHealthStatus(data = state.healthData, errorMsg = null) {
   const pill = document.getElementById("health-pill");
   const text = document.getElementById("health-text");
+  if (errorMsg) {
+    pill.className = "health-pill health-err";
+    text.textContent = isStaffRole() ? "System Offline" : `DB Offline: ${errorMsg}`;
+    return;
+  }
+  if (!data) return;
+  pill.className = "health-pill health-ok";
+  text.textContent = isStaffRole()
+    ? "System Online"
+    : `MySQL (${data.mysql.database}) + MongoDB (${data.mongodb.database})`;
+}
+
+async function loadHealth() {
   try {
     const data = await apiFetch("/api/health");
-    pill.className = "health-pill health-ok";
-    text.textContent = `MySQL (${data.mysql.database}) + MongoDB (${data.mongodb.database})`;
+    state.healthData = data;
+    renderHealthStatus(data, null);
   } catch (err) {
-    pill.className = "health-pill health-err";
-    text.textContent = `DB Offline: ${err.message}`;
+    state.healthData = null;
+    renderHealthStatus(null, err.message);
   }
 }
 
@@ -434,7 +487,8 @@ async function handleSaleSubmit(e) {
 
     await refreshCoreOperationalData();
   } catch (err) {
-    showInlineAlert("sale-error-box", "error", `MySQL Trigger/Procedure Blocked Sale: ${err.message}`);
+    const prefix = isStaffRole() ? "Unable to Complete Sale" : "MySQL Trigger/Procedure Blocked Sale";
+    showInlineAlert("sale-error-box", "error", `${prefix}: ${err.message}`);
   } finally {
     setButtonLoading(btn, false);
   }
@@ -451,9 +505,15 @@ async function handleExpireNow() {
     });
     const hasExpired = res.newly_expired_batches > 0;
     const msg = hasExpired
-      ? `Cleared ${res.newly_expired_batches} expired batch(es) to WastageLog: ${res.batches
-          .map((b) => `#${b.batch_id} ${b.product_name} (${fmtNum(b.expired_qty, 1)})`)
-          .join(", ")}`
+      ? isStaffRole()
+        ? `Cleared ${res.newly_expired_batches} expired batch(es): ${res.batches
+            .map((b) => `#${b.batch_id} ${b.product_name} (${fmtNum(b.expired_qty, 1)})`)
+            .join(", ")}`
+        : `Cleared ${res.newly_expired_batches} expired batch(es) to WastageLog: ${res.batches
+            .map((b) => `#${b.batch_id} ${b.product_name} (${fmtNum(b.expired_qty, 1)})`)
+            .join(", ")}`
+      : isStaffRole()
+      ? "No expired batches found — all active batches are within their expiry date."
       : "No expired batches found — all active batches have expiry_date >= today.";
     await refreshCoreOperationalData();
     showInlineAlert("expire-result-box", hasExpired ? "success" : "info", msg);
@@ -667,7 +727,8 @@ async function handlePoSubmit(e) {
     await refreshCoreOperationalData();
     await refreshPoLinesForSelectedSupplier();
   } catch (err) {
-    showInlineAlert("po-feedback-box", "error", `Trigger Blocked PO Creation: ${err.message}`);
+    const prefix = isStaffRole() ? "Unable to Create PO" : "Trigger Blocked PO Creation";
+    showInlineAlert("po-feedback-box", "error", `${prefix}: ${err.message}`);
   } finally {
     setButtonLoading(btn, false);
   }
@@ -919,7 +980,9 @@ async function handleRunForecastPipeline() {
     showInlineAlert(
       "ai-pipeline-status",
       "success",
-      `ML Forecast Pipeline completed (MongoDB forecast_runs ref: ${latestRun}).`
+      isStaffRole()
+        ? "Demand forecast update completed."
+        : `ML Forecast Pipeline completed (MongoDB forecast_runs ref: ${latestRun}).`
     );
     state.analyticsCache = null;
     await refreshCoreOperationalData();
@@ -942,7 +1005,9 @@ async function handleRegenerateSuggestions() {
     showInlineAlert(
       "ai-pipeline-status",
       "success",
-      `Generated ${res.pending_count} PENDING reorder suggestion(s) using '${res.model}' (${res.review_days}d review window).`
+      isStaffRole()
+        ? `Generated ${res.pending_count} pending reorder suggestion(s) (${res.review_days}-day review window).`
+        : `Generated ${res.pending_count} PENDING reorder suggestion(s) using '${res.model}' (${res.review_days}d review window).`
     );
     await refreshCoreOperationalData();
   } catch (err) {
@@ -980,19 +1045,19 @@ async function renderForecastSeriesChart(productId, accuracyData) {
       <div class="kpi-sub">${escapeHtml(series.product.category)} &bull; Unit: ${escapeHtml(series.product.unit)}</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-label">AI Model Error (GBM)</div>
+      <div class="kpi-label">${isStaffRole() ? "AI Model Error" : "AI Model Error (GBM)"}</div>
       <div class="kpi-val">MAE ${gbmRow ? fmtNum(gbmRow.mae, 2) : "—"}</div>
       <div class="kpi-sub">WAPE: ${gbmRow && gbmRow.wape !== null ? fmtPct(gbmRow.wape * 100) : "—"}</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-label">Simple Baseline Error (Weekly Naive)</div>
+      <div class="kpi-label">${isStaffRole() ? "Weekly Baseline Error" : "Simple Baseline Error (Weekly Naive)"}</div>
       <div class="kpi-val">MAE ${snRow ? fmtNum(snRow.mae, 2) : "—"}</div>
       <div class="kpi-sub">WAPE: ${snRow && snRow.wape !== null ? fmtPct(snRow.wape * 100) : "—"}</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">Forecast Window</div>
       <div class="kpi-val">${escapeHtml(series.window.start)} &rarr; ${escapeHtml(series.window.end)}</div>
-      <div class="kpi-sub">Cutoff (CURDATE): ${escapeHtml(series.curdate)}</div>
+      <div class="kpi-sub">${isStaffRole() ? "Cutoff Date" : "Cutoff (CURDATE)"}: ${escapeHtml(series.curdate)}</div>
     </div>
   `;
 
@@ -1012,7 +1077,7 @@ async function renderForecastSeriesChart(productId, accuracyData) {
           spanGaps: false,
         },
         {
-          label: "GBM Forecast",
+          label: isStaffRole() ? "AI Forecast" : "GBM Forecast",
           data: series.gbm_qty,
           borderColor: "#1d4ed8",
           borderWidth: 2,
@@ -1021,7 +1086,7 @@ async function renderForecastSeriesChart(productId, accuracyData) {
           spanGaps: false,
         },
         {
-          label: "Seasonal Naive",
+          label: isStaffRole() ? "Weekly Baseline" : "Seasonal Naive",
           data: series.seasonal_naive_qty,
           borderColor: "#d97706",
           borderDash: [5, 5],
@@ -1366,8 +1431,137 @@ async function refreshCoreOperationalData() {
   }
 }
 
+function applyAuthenticatedRole(user) {
+  state.user = user;
+  document.body.dataset.role = user.username;
+
+  const badge = document.getElementById("role-badge");
+  badge.textContent = `Role: ${user.role}`;
+  badge.className = `badge role-badge role-${user.username}`;
+
+  document.getElementById("login-screen").hidden = true;
+  document.getElementById("app-shell").hidden = false;
+
+  if (state.healthData) {
+    renderHealthStatus(state.healthData, null);
+  }
+}
+
+function resetLoginPasswordToggle() {
+  const passwordInput = document.getElementById("login-password");
+  const toggleBtn = document.getElementById("toggle-password-btn");
+  passwordInput.type = "password";
+  toggleBtn.setAttribute("aria-pressed", "false");
+  toggleBtn.setAttribute("aria-label", "Show password");
+  toggleBtn.textContent = "Show";
+}
+
+function showLoginScreen() {
+  state.user = null;
+  state.analyticsCache = null;
+  delete document.body.dataset.role;
+  clearSession();
+
+  document.getElementById("app-shell").hidden = true;
+  document.getElementById("login-screen").hidden = false;
+  hideEl("global-alert");
+  hideEl("login-error");
+
+  const passwordInput = document.getElementById("login-password");
+  passwordInput.value = "";
+  passwordInput.setAttribute("aria-invalid", "false");
+  passwordInput.removeAttribute("aria-describedby");
+  resetLoginPasswordToggle();
+
+  document.getElementById("login-username").focus();
+}
+
+async function loadDashboardData() {
+  try {
+    state.analyticsCache = null;
+    await Promise.all([loadHealth(), refreshCoreOperationalData()]);
+    await refreshPoLinesForSelectedSupplier();
+  } catch (err) {
+    showGlobalAlert("error", "Initialization Failed", err.message);
+  }
+}
+
+async function handleLoginSubmit(e) {
+  e.preventDefault();
+  hideEl("login-error");
+
+  const usernameEl = document.getElementById("login-username");
+  const passwordEl = document.getElementById("login-password");
+  const username = usernameEl.value.trim().toLowerCase();
+  const password = passwordEl.value;
+
+  if (!password) {
+    showInlineAlert("login-error", "error", "Please enter your password.");
+    passwordEl.setAttribute("aria-invalid", "true");
+    passwordEl.setAttribute("aria-describedby", "login-error");
+    passwordEl.focus();
+    return;
+  }
+
+  const btn = document.getElementById("login-submit-btn");
+  setButtonLoading(btn, true, "Signing in...");
+  try {
+    const authData = await apiFetch("/api/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    });
+    passwordEl.setAttribute("aria-invalid", "false");
+    passwordEl.removeAttribute("aria-describedby");
+    passwordEl.value = "";
+    resetLoginPasswordToggle();
+
+    const sessionUser = {
+      username: String(authData.username || username).toLowerCase(),
+      role: authData.role,
+    };
+    saveSession(sessionUser);
+    applyAuthenticatedRole(sessionUser);
+    await loadDashboardData();
+  } catch (err) {
+    showInlineAlert("login-error", "error", err.message || "Invalid username or password.");
+    passwordEl.setAttribute("aria-invalid", "true");
+    passwordEl.setAttribute("aria-describedby", "login-error");
+    passwordEl.focus();
+    passwordEl.select();
+  } finally {
+    setButtonLoading(btn, false);
+  }
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
   setupTabs();
+
+  // Auth listeners
+  const loginForm = document.getElementById("login-form");
+  const passwordInput = document.getElementById("login-password");
+  const togglePasswordBtn = document.getElementById("toggle-password-btn");
+
+  loginForm.addEventListener("submit", handleLoginSubmit);
+  passwordInput.addEventListener("input", () => {
+    if (passwordInput.getAttribute("aria-invalid") === "true") {
+      passwordInput.setAttribute("aria-invalid", "false");
+      passwordInput.removeAttribute("aria-describedby");
+      hideEl("login-error");
+    }
+  });
+  document.getElementById("login-username").addEventListener("change", () => {
+    hideEl("login-error");
+    passwordInput.setAttribute("aria-invalid", "false");
+    passwordInput.removeAttribute("aria-describedby");
+  });
+  togglePasswordBtn.addEventListener("click", () => {
+    const isHidden = passwordInput.type === "password";
+    passwordInput.type = isHidden ? "text" : "password";
+    togglePasswordBtn.setAttribute("aria-pressed", String(isHidden));
+    togglePasswordBtn.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
+    togglePasswordBtn.textContent = isHidden ? "Hide" : "Show";
+  });
+  document.getElementById("logout-btn").addEventListener("click", showLoginScreen);
 
   document.getElementById("global-alert-close").addEventListener("click", () => hideEl("global-alert"));
   document.getElementById("refresh-all-btn").addEventListener("click", async () => {
@@ -1415,10 +1609,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
-  try {
-    await Promise.all([loadHealth(), refreshCoreOperationalData()]);
-    await refreshPoLinesForSelectedSupplier();
-  } catch (err) {
-    showGlobalAlert("error", "Initialization Failed", err.message);
+  const existingSession = getStoredSession();
+  if (existingSession) {
+    applyAuthenticatedRole(existingSession);
+    await loadDashboardData();
+  } else {
+    showLoginScreen();
   }
 });

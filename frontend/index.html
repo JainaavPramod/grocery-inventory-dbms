@@ -9,32 +9,79 @@
   <script src="/static/app.js" defer></script>
 </head>
 <body>
+  <section id="login-screen" class="login-screen" aria-labelledby="login-title">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand-mark login-brand-mark" aria-hidden="true">GI</div>
+        <div>
+          <h1 id="login-title">Grocery Store Inventory Management and Analysis System</h1>
+          <p class="login-subtitle">Sign in with your role credentials</p>
+        </div>
+      </div>
+
+      <form id="login-form" class="form-grid" novalidate aria-labelledby="login-title">
+        <div class="field">
+          <label for="login-username">Username / Role</label>
+          <select id="login-username" name="username" autocomplete="username" required>
+            <option value="staff">staff</option>
+            <option value="manager">manager</option>
+            <option value="owner">owner</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="login-password">Password</label>
+          <div class="password-input-wrap">
+            <input
+              type="password"
+              id="login-password"
+              name="password"
+              autocomplete="current-password"
+              enterkeyhint="done"
+              placeholder="Enter password"
+              required
+            >
+            <button
+              type="button"
+              id="toggle-password-btn"
+              class="password-toggle-btn"
+              aria-pressed="false"
+              aria-label="Show password"
+            >Show</button>
+          </div>
+        </div>
+
+        <div id="login-error" class="inline-alert inline-alert-error" role="alert" hidden></div>
+
+        <button type="submit" id="login-submit-btn" class="btn btn-primary login-submit-btn">Sign In</button>
+      </form>
+    </div>
+  </section>
+
+  <div id="app-shell" hidden>
   <header class="app-header">
     <div class="header-inner">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">GI</div>
         <div>
           <h1>Grocery Store Inventory Management and Analysis System</h1>
-          <p class="subtitle">Perishable Grocery Supply Chain &bull; MySQL 8 + MongoDB + scikit-learn</p>
+          <p class="subtitle">
+            <span class="tech-only">Perishable Grocery Supply Chain &bull; MySQL 8 + MongoDB + scikit-learn</span>
+            <span class="staff-only">Perishable Grocery Supply Chain &bull; Store Operations &amp; Inventory</span>
+          </p>
         </div>
       </div>
 
       <div class="header-controls">
         <div id="health-pill" class="health-pill health-loading" role="status" aria-live="polite">
           <span class="health-dot" aria-hidden="true"></span>
-          <span id="health-text">Checking DBs&hellip;</span>
+          <span id="health-text">Checking system&hellip;</span>
         </div>
 
-        <div class="actor-control">
-          <label for="actor-select">Actor (Audit Log):</label>
-          <select id="actor-select" name="actor">
-            <option value="Manager" selected>Manager</option>
-            <option value="Staff">Staff</option>
-            <option value="Owner">Owner</option>
-          </select>
-        </div>
+        <span id="role-badge" class="badge role-badge">Role: Manager</span>
 
         <button type="button" id="refresh-all-btn" class="btn btn-secondary">Refresh Data</button>
+        <button type="button" id="logout-btn" class="btn btn-secondary">Logout</button>
       </div>
     </div>
 
@@ -76,7 +123,10 @@
             <div class="card-header">
               <div>
                 <h2>Checkout (FEFO)</h2>
-                <p class="card-desc">Calls <code>SellProduct()</code> inside a MySQL transaction, splitting across earliest-expiring batches.</p>
+                <p class="card-desc">
+                  <span class="tech-only">Calls <code>SellProduct()</code> inside a MySQL transaction, splitting across earliest-expiring batches.</span>
+                  <span class="staff-only">Automatically deducts earliest-expiring stock batches during checkout.</span>
+                </p>
               </div>
             </div>
             <pre class="sql-box" role="region" aria-label="Checkout FEFO SQL query" tabindex="0"><code>START TRANSACTION;
@@ -136,14 +186,20 @@ COMMIT;
               <div class="card-header">
                 <div>
                   <h2>Expiry &amp; Manual Wastage</h2>
-                  <p class="card-desc">Triggers <code>ExpireBatches()</code> cursor job or logs manual <code>SPOILED</code>/<code>DAMAGED</code> write-offs.</p>
+                  <p class="card-desc">
+                    <span class="tech-only">Triggers <code>ExpireBatches()</code> cursor job or logs manual <code>SPOILED</code>/<code>DAMAGED</code> write-offs.</span>
+                    <span class="staff-only">Writes off expired stock or logs spoiled/damaged items.</span>
+                  </p>
                 </div>
               </div>
 
               <div class="expiry-action-box">
                 <div>
                   <strong>Expired Stock Cleanup</strong>
-                  <p class="muted small-text">Writes off all batches with <code>expiry_date &lt; CURDATE()</code> and remaining stock &gt; 0.</p>
+                  <p class="muted small-text">
+                    <span class="tech-only">Writes off all batches with <code>expiry_date &lt; CURDATE()</code> and remaining stock &gt; 0.</span>
+                    <span class="staff-only">Writes off all batches past their expiry date that still have remaining stock.</span>
+                  </p>
                 </div>
                 <button type="button" id="expire-now-btn" class="btn btn-warning">Clear Expired Stock Now</button>
               </div>
@@ -159,7 +215,10 @@ WHERE expiry_date &lt; CURDATE() AND quantity_remaining &gt; 0;</code></pre>
 
               <div class="section-subhead">
                 <h3>Manual Wastage</h3>
-                <p class="card-desc">Logs a manual <code>SPOILED</code> or <code>DAMAGED</code> write-off against an active batch.</p>
+                <p class="card-desc">
+                  <span class="tech-only">Logs a manual <code>SPOILED</code> or <code>DAMAGED</code> write-off against an active batch.</span>
+                  <span class="staff-only">Logs a manual spoiled or damaged write-off against an active batch.</span>
+                </p>
               </div>
               <pre class="sql-box" role="region" aria-label="Manual wastage SQL query" tabindex="0"><code>INSERT INTO WastageLog (batch_id, quantity, reason, logged_at)
 VALUES (:batch_id, :quantity, :reason, CURRENT_TIMESTAMP);
@@ -238,7 +297,10 @@ ORDER BY sv.days_to_expiry ASC, sv.quantity_remaining DESC;</code></pre>
           <div class="card-header">
             <div>
               <h2 id="stock-table-caption">Active Stock Batches (FEFO Order)</h2>
-              <p class="card-desc">From <code>StockView</code>, sorted by <code>expiry_date ASC, batch_id ASC</code>.</p>
+              <p class="card-desc">
+                <span class="tech-only">From <code>StockView</code>, sorted by <code>expiry_date ASC, batch_id ASC</code>.</span>
+                <span class="staff-only">Active stock batches sorted by earliest expiry date first.</span>
+              </p>
             </div>
             <div class="header-badges">
               <span id="stock-count-badge" class="badge badge-neutral">0 active batches</span>
@@ -318,7 +380,10 @@ ORDER BY supplier_id;</code></pre>
             <div class="card-header">
               <div>
                 <h2>Create Purchase Order</h2>
-                <p class="card-desc">Compliance enforcement: purchase orders to expired or suspended suppliers are blocked by <code>trg_po_license_check</code>.</p>
+                <p class="card-desc">
+                  <span class="tech-only">Compliance enforcement: purchase orders to expired or suspended suppliers are blocked by <code>trg_po_license_check</code>.</span>
+                  <span class="staff-only">Compliance enforcement: purchase orders to expired or suspended suppliers are automatically blocked.</span>
+                </p>
               </div>
             </div>
             <pre class="sql-box" role="region" aria-label="Create purchase order SQL query" tabindex="0"><code>-- Load supplier products:
@@ -375,7 +440,10 @@ COMMIT;</code></pre>
             <div class="card-header">
               <div>
                 <h2>Goods Receipt &amp; Quality Grading</h2>
-                <p class="card-desc">Inserts into <code>StockBatch</code>; triggers auto-compute expiry date and update PO status.</p>
+                <p class="card-desc">
+                  <span class="tech-only">Inserts into <code>StockBatch</code>; triggers auto-compute expiry date and update PO status.</span>
+                  <span class="staff-only">Records received stock batches, automatically calculates expiry dates, and updates purchase order status.</span>
+                </p>
               </div>
             </div>
             <pre class="sql-box" role="region" aria-label="Goods receipt and quality grading SQL query" tabindex="0"><code>INSERT INTO StockBatch
@@ -472,7 +540,10 @@ ORDER BY po.po_id DESC, poi.po_item_id ASC;</code></pre>
           <div class="card-header action-bar-header">
             <div>
               <h2>AI Forecasting &amp; Reorder Generation</h2>
-              <p class="card-desc">1) Train ML demand forecast (gbm + baselines) &rarr; 2) Generate reorder suggestions in MySQL &rarr; 3) Approve into a Purchase Order.</p>
+              <p class="card-desc">
+                <span class="tech-only">1) Train ML demand forecast (<code>gbm</code> + baselines) &rarr; 2) Run <code>GenerateReorderSuggestions()</code> in MySQL &rarr; 3) Approve via <code>ApproveSuggestion()</code> into a Purchase Order.</span>
+                <span class="staff-only">1) Update demand forecasts &rarr; 2) Generate reorder suggestions &rarr; 3) Approve into a Purchase Order.</span>
+              </p>
             </div>
             <div class="action-buttons">
               <button type="button" id="run-forecast-btn" class="btn btn-secondary">
@@ -509,7 +580,10 @@ CALL GenerateReorderSuggestions('gbm', 2);
           <div class="card-header">
             <div>
               <h2 id="suggestions-table-caption">Reorder Suggestions</h2>
-              <p class="card-desc">MOQ-rounded quantities computed inside MySQL from forecasts, usable stock, on-order qty, and ABC safety factor.</p>
+              <p class="card-desc">
+                <span class="tech-only">MOQ-rounded quantities computed via <code>GenerateReorderSuggestions()</code> &amp; <code>ProductClassView</code>; approvals run <code>ApproveSuggestion()</code>.</span>
+                <span class="staff-only">Recommended order quantities calculated from demand forecasts, usable stock, open orders, and item priority.</span>
+              </p>
             </div>
             <span id="suggestions-count-badge" class="badge badge-neutral">0 pending</span>
           </div>
@@ -585,7 +659,10 @@ UPDATE ReorderSuggestion SET status = 'REJECTED', decided_at = NOW() WHERE sugge
             </div>
             <div class="glossary-item">
               <dt>ABC&ndash;XYZ</dt>
-              <dd>Pure SQL product classification &mdash; ABC ranks 90-day revenue share (A = top 80%, B = next 15%, C = bottom 5%); XYZ measures demand steadiness (X = steady, Y = moderate, Z = erratic).</dd>
+              <dd>
+                <span class="tech-only">Pure SQL product classification &mdash; ABC ranks 90-day revenue share (A = top 80%, B = next 15%, C = bottom 5%); XYZ measures demand steadiness (X = steady, Y = moderate, Z = erratic).</span>
+                <span class="staff-only">Product classification &mdash; ABC ranks 90-day revenue share (A = top 80%, B = next 15%, C = bottom 5%); XYZ measures demand steadiness (X = steady, Y = moderate, Z = erratic).</span>
+              </dd>
             </div>
             <div class="glossary-item">
               <dt>MAE / WAPE</dt>
@@ -601,7 +678,10 @@ UPDATE ReorderSuggestion SET status = 'REJECTED', decided_at = NOW() WHERE sugge
             </div>
             <div class="glossary-item">
               <dt>Price vs. Mandi</dt>
-              <dd>Percentage above (+) or below (-) the Bengaluru APMC wholesale mandi price stored in MongoDB.</dd>
+              <dd>
+                <span class="tech-only">Percentage above (+) or below (-) the Bengaluru APMC wholesale mandi price stored in MongoDB.</span>
+                <span class="staff-only">Percentage above (+) or below (-) the Bengaluru APMC wholesale mandi price.</span>
+              </dd>
             </div>
           </dl>
         </article>
@@ -611,7 +691,10 @@ UPDATE ReorderSuggestion SET status = 'REJECTED', decided_at = NOW() WHERE sugge
           <div class="card-header">
             <div>
               <h2>Forecast vs. Actuals (28d History + 14d Forecast)</h2>
-              <p class="card-desc">Comparing the AI demand forecast (<code>gbm</code>) against the weekly naive baseline (<code>seasonal_naive</code>) in <code>DemandForecast</code>.</p>
+              <p class="card-desc">
+                <span class="tech-only">Comparing the AI demand forecast (<code>gbm</code>) against the weekly naive baseline (<code>seasonal_naive</code>) in <code>DemandForecast</code>.</span>
+                <span class="staff-only">Comparing the AI demand forecast against the weekly baseline across recent and upcoming days.</span>
+              </p>
             </div>
             <div class="field-inline">
               <label for="forecast-product-select">Product</label>
@@ -643,7 +726,10 @@ SELECT * FROM ForecastAccuracyView;</code></pre>
           <div class="card-header">
             <div>
               <h2>AI Ordering vs. Fixed Ordering (28-Day Comparison)</h2>
-              <p class="card-desc">Compares AI forecast-driven ordering against fixed reorder-level ordering over 28 held-out days.</p>
+              <p class="card-desc">
+                <span class="tech-only">Compares AI forecast-driven ordering against fixed reorder-level ordering over 28 held-out days (<code>DailyProductSalesView</code>, <code>StockBatch</code>, <code>DemandForecast</code>).</span>
+                <span class="staff-only">Compares AI forecast-driven ordering against fixed reorder-level ordering over 28 days.</span>
+              </p>
             </div>
           </div>
           <pre class="sql-box" role="region" aria-label="Policy backtest data sources note" tabindex="0"><code>-- Policy backtest replay (ml/backtest_experiment.py -&gt; docs/backtest_results.json):
@@ -673,7 +759,10 @@ SELECT * FROM ForecastAccuracyView;</code></pre>
           <div class="card-header">
             <div>
               <h2 id="profit-table-caption">Net Profit vs. Wastage &amp; Rejects</h2>
-              <p class="card-desc">Revenue minus COGS, wastage cost, and rejected delivery cost from <code>ProductProfitView</code>.</p>
+              <p class="card-desc">
+                <span class="tech-only">Revenue minus COGS, wastage cost, and rejected delivery cost from <code>ProductProfitView</code>.</span>
+                <span class="staff-only">Revenue minus cost of goods sold, wastage cost, and rejected delivery cost.</span>
+              </p>
             </div>
             <span id="store-margin-badge" class="badge badge-neutral">Store Margin: &mdash;</span>
           </div>
@@ -721,7 +810,10 @@ ORDER BY pp.net_margin_pct;</code></pre>
             <div class="card-header">
               <div>
                 <h2>ABC&ndash;XYZ Classification Matrix</h2>
-                <p class="card-desc">Pure SQL analysis (<code>ProductClassView</code>) &mdash; drives safety-stock levels in MySQL. ABC = 90-day revenue share (80/15/5%); XYZ = demand CV (&lt;0.5 / 0.5&ndash;1.0 / &gt;1.0).</p>
+                <p class="card-desc">
+                  <span class="tech-only">Pure SQL analysis (<code>ProductClassView</code>) &mdash; drives safety-stock levels in MySQL. ABC = 90-day revenue share (80/15/5%); XYZ = demand CV (&lt;0.5 / 0.5&ndash;1.0 / &gt;1.0).</span>
+                  <span class="staff-only">Categorizes products by 90-day revenue share (ABC) and demand steadiness (XYZ) to guide safety-stock levels.</span>
+                </p>
               </div>
             </div>
             <pre class="sql-box" role="region" aria-label="ABC-XYZ classification SQL query" tabindex="0"><code>SELECT * FROM ProductClassView;</code></pre>
@@ -732,7 +824,10 @@ ORDER BY pp.net_margin_pct;</code></pre>
             <div class="card-header">
               <div>
                 <h2 id="xyz-table-caption">Demand Variability Wastage Breakdown by XYZ Class</h2>
-                <p class="card-desc">Pure SQL analysis (<code>ProductClassView</code> + <code>ProductProfitView</code>) &mdash; checks whether erratic demand (Z) drives higher wastage % of revenue.</p>
+                <p class="card-desc">
+                  <span class="tech-only">Pure SQL analysis (<code>ProductClassView</code> + <code>ProductProfitView</code>) &mdash; checks whether erratic demand (Z) drives higher wastage % of revenue.</span>
+                  <span class="staff-only">Checks whether erratic demand products drive a higher share of wastage relative to revenue.</span>
+                </p>
               </div>
             </div>
             <pre class="sql-box" role="region" aria-label="XYZ wastage aggregation SQL query" tabindex="0"><code>SELECT pc.xyz_class, COUNT(*) AS products,
@@ -764,8 +859,14 @@ ORDER BY pc.xyz_class;</code></pre>
         <article class="card">
           <div class="card-header">
             <div>
-              <h2 id="scorecard-table-caption">Supplier Scorecard &amp; Mandi Price Benchmark (MySQL + MongoDB)</h2>
-              <p class="card-desc">Compares each supplier's effective cost against Bengaluru APMC wholesale mandi prices from MongoDB (+ means above mandi rate, - means below).</p>
+              <h2 id="scorecard-table-caption">
+                <span class="tech-only">Supplier Scorecard &amp; Mandi Price Benchmark (MySQL + MongoDB)</span>
+                <span class="staff-only">Supplier Scorecard &amp; Mandi Price Benchmark</span>
+              </h2>
+              <p class="card-desc">
+                <span class="tech-only">Compares each supplier's effective cost (<code>SupplierScoreView</code>) against Bengaluru APMC wholesale mandi prices from <code>market_prices</code> (+ means above mandi rate, - means below).</span>
+                <span class="staff-only">Compares each supplier's effective cost against Bengaluru APMC wholesale mandi prices (+ means above mandi rate, - means below).</span>
+              </p>
             </div>
           </div>
           <pre class="sql-box" role="region" aria-label="Supplier scorecard and mandi price queries" tabindex="0"><code>-- MySQL: Supplier quality, delivery, effective cost &amp; overall score
@@ -806,8 +907,14 @@ db.market_prices.aggregate([
         <article class="card">
           <div class="card-header">
             <div>
-              <h2 id="audit-table-caption">MongoDB Audit Log (Latest 20 Actions)</h2>
-              <p class="card-desc">Append-only trail from <code>grocery_nosql.audit_log</code> recording actor, action, and payload.</p>
+              <h2 id="audit-table-caption">
+                <span class="tech-only">MongoDB Audit Log (Latest 20 Actions)</span>
+                <span class="staff-only">Activity Audit Log (Latest 20 Actions)</span>
+              </h2>
+              <p class="card-desc">
+                <span class="tech-only">Append-only trail from <code>grocery_nosql.audit_log</code> recording actor, action, and payload.</span>
+                <span class="staff-only">Recent activity log showing which role performed each action and when.</span>
+              </p>
             </div>
             <span id="audit-count-badge" class="badge badge-neutral">0 entries</span>
           </div>
@@ -831,5 +938,6 @@ db.market_prices.aggregate([
       </div>
     </section>
   </main>
+  </div>
 </body>
 </html>

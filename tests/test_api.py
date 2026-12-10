@@ -321,12 +321,43 @@ def test_suggestion_approve_atomic():
     assert r_gen.json()["pending_count"] > 0
 
 
+def test_login_endpoints():
+    for username, expected_role in [
+        ("staff", "Staff"),
+        ("manager", "Manager"),
+        ("owner", "Owner"),
+        (" Manager ", "Manager"),
+        ("OWNER", "Owner"),
+    ]:
+        res = client.post(
+            "/api/login",
+            json={"username": username, "password": username.strip().lower()},
+        )
+        assert res.status_code == 200
+        assert res.json() == {"role": expected_role, "username": username.strip().lower()}
+
+    # Invalid password for valid role
+    bad_pw = client.post("/api/login", json={"username": "staff", "password": "wrong"})
+    assert bad_pw.status_code == 401
+
+    # Case-sensitive / uppercase password mismatch
+    upper_pw = client.post("/api/login", json={"username": "manager", "password": "Manager"})
+    assert upper_pw.status_code == 401
+
+    # Unknown username
+    bad_user = client.post("/api/login", json={"username": "admin", "password": "admin"})
+    assert bad_user.status_code == 401
+
+
 def test_frontend_static_routes():
     r_root = client.get("/")
     assert r_root.status_code == 200
     assert "text/html" in r_root.headers.get("content-type", "")
     assert "/static/styles.css" in r_root.text
     assert "/static/app.js" in r_root.text
+    assert 'id="login-screen"' in r_root.text
+    assert 'id="app-shell"' in r_root.text
+    assert 'id="actor-select"' not in r_root.text
 
     r_css = client.get("/static/styles.css")
     assert r_css.status_code == 200

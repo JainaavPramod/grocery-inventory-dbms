@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import Body, FastAPI, HTTPException
+from fastapi import Body, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -133,9 +133,40 @@ class GenerateSuggestionsRequest(BaseModel):
     actor: str = "Manager"
 
 
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+ROLE_CREDENTIALS: dict[str, tuple[str, str]] = {
+    "staff": ("staff", "Staff"),
+    "manager": ("manager", "Manager"),
+    "owner": ("owner", "Owner"),
+}
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def resolve_actor(payload_actor: str, x_actor: str | None) -> str:
+    """Prefer explicit X-Actor request header when present; otherwise use body actor."""
+    if x_actor and x_actor.strip():
+        return x_actor.strip()
+    return payload_actor
+
+
+@app.post("/api/login")
+def login(payload: LoginRequest):
+    """Validate lightweight role credentials and return normalized role metadata."""
+    username = payload.username.strip().lower()
+    entry = ROLE_CREDENTIALS.get(username)
+    if not entry:
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+    expected_password, role = entry
+    if payload.password != expected_password:
+        raise HTTPException(status_code=401, detail="Invalid password for selected role")
+    return {"role": role, "username": username}
 
 def _consume_proc_results(cur) -> None:
     """Drain any unread result sets returned by a MySQL CALL statement."""
@@ -328,7 +359,10 @@ def list_purchase_orders(limit: int = 100):
 
 
 @app.post("/api/purchase-orders", status_code=201)
-def create_purchase_order(payload: PurchaseOrderCreate):
+def create_purchase_order(
+    payload: PurchaseOrderCreate,
+    x_actor: str | None = Header(default=None, alias="X-Actor"),
+):
     """Create PurchaseOrder + PurchaseOrderItem rows in one transaction; trg_po_license_check enforces licence."""
     conn = get_mysql_conn()
     cur = conn.cursor(dictionary=True)
@@ -403,7 +437,7 @@ def create_purchase_order(payload: PurchaseOrderCreate):
         conn.close()
 
     log_audit(
-        actor=payload.actor,
+        actor=resolve_actor(payload.actor, x_actor),
         action="PO_CREATED",
         entity="PurchaseOrder",
         entity_id=po_id,
@@ -427,7 +461,10 @@ def create_purchase_order(payload: PurchaseOrderCreate):
 
 
 @app.post("/api/receipts", status_code=201)
-def receive_stock_batch(payload: ReceiptCreate):
+def receive_stock_batch(
+    payload: ReceiptCreate,
+    x_actor: str | None = Header(default=None, alias="X-Actor"),
+):
     """Receive goods against a PurchaseOrderItem into StockBatch (triggers compute expiry & PO status)."""
     received_on = payload.received_on or datetime.date.today()
     conn = get_mysql_conn()
@@ -497,7 +534,7 @@ def receive_stock_batch(payload: ReceiptCreate):
         conn.close()
 
     log_audit(
-        actor=payload.actor,
+        actor=resolve_actor(payload.actor, x_actor),
         action="BATCH_RECEIVED",
         entity="StockBatch",
         entity_id=batch_id,
@@ -523,7 +560,10 @@ def receive_stock_batch(payload: ReceiptCreate):
 # ---------------------------------------------------------------------------
 
 @app.post("/api/sales", status_code=201)
-def create_sale(payload: SaleCreate):
+def create_sale(
+    payload: SaleCreate,
+    x_actor: str | None = Header(default=None, alias="X-Actor"),
+):
     """Execute a multi-line FEFO sale in a single atomic MySQL transaction via SellProduct."""
     conn = get_mysql_conn()
     cur = conn.cursor(dictionary=True)
@@ -596,7 +636,7 @@ def create_sale(payload: SaleCreate):
 
     total_amount = round(sum(float(a["line_total"]) for a in allocations), 2)
     log_audit(
-        actor=payload.actor,
+        actor=resolve_actor(payload.actor, x_actor),
         action="SALE_COMPLETED",
         entity="Sale",
         entity_id=sale_id,
@@ -672,7 +712,10 @@ def list_recent_sales(limit: int = 25):
 
 
 @app.post("/api/wastage", status_code=201)
-def log_manual_wastage(payload: WastageCreate):
+def log_manual_wastage(
+    payload: WastageCreate,
+    x_actor: str | None = Header(default=None, alias="X-Actor"),
+):
     """Log a manual SPOILED or DAMAGED write-off into WastageLog (guarded by trg_wastage_guard)."""
     conn = get_mysql_conn()
     cur = conn.cursor(dictionary=True)
@@ -717,7 +760,7 @@ def log_manual_wastage(payload: WastageCreate):
         conn.close()
 
     log_audit(
-        actor=payload.actor,
+        actor=resolve_actor(payload.actor, x_actor),
         action="WASTAGE_LOGGED",
         entity="WastageLog",
         entity_id=wastage_id,
@@ -745,7 +788,10 @@ def log_manual_wastage(payload: WastageCreate):
 
 
 @app.post("/api/wastage/expire-now")
-def run_expire_batches(payload: ActorBody = Body(default_factory=ActorBody)):
+def run_expire_batches(
+    payload: ActorBody = Body(default_factory=ActorBody),
+    x_actor: str | None = Header(default=None, alias="X-Actor"),
+):
     """Invoke CALL ExpireBatches() on demand, commit, and return newly expired batch count."""
     conn = get_mysql_conn()
     cur = conn.cursor(dictionary=True)
@@ -777,7 +823,7 @@ def run_expire_batches(payload: ActorBody = Body(default_factory=ActorBody)):
         conn.close()
 
     log_audit(
-        actor=payload.actor,
+        actor=resolve_actor(payload.actor, x_actor),
         action="BATCH_EXPIRED",
         entity="StockBatch",
         entity_id="ExpireBatches",
@@ -832,6 +878,7 @@ def list_suggestions():
 @app.post("/api/suggestions/generate")
 def generate_suggestions(
     payload: GenerateSuggestionsRequest = Body(default_factory=GenerateSuggestionsRequest),
+    x_actor: str | None = Header(default=None, alias="X-Actor"),
 ):
     """Invoke CALL GenerateReorderSuggestions(model, review_days), commit, and log to audit_log."""
     conn = get_mysql_conn()
@@ -857,7 +904,7 @@ def generate_suggestions(
         conn.close()
 
     log_audit(
-        actor=payload.actor,
+        actor=resolve_actor(payload.actor, x_actor),
         action="REORDER_SUGGESTIONS_GENERATED",
         entity="ReorderSuggestion",
         entity_id=payload.model,
@@ -879,6 +926,7 @@ def generate_suggestions(
 def approve_suggestion(
     suggestion_id: int,
     payload: ActorBody = Body(default_factory=ActorBody),
+    x_actor: str | None = Header(default=None, alias="X-Actor"),
 ):
     """Call ApproveSuggestion(suggestion_id) on a clean connection (manages its own transaction)."""
     # Verify existence on a separate quick read so ApproveSuggestion runs on a clean connection
@@ -923,7 +971,7 @@ def approve_suggestion(
         conn.close()
 
     log_audit(
-        actor=payload.actor,
+        actor=resolve_actor(payload.actor, x_actor),
         action="SUGGESTION_APPROVED",
         entity="ReorderSuggestion",
         entity_id=suggestion_id,
@@ -942,6 +990,7 @@ def approve_suggestion(
 def reject_suggestion(
     suggestion_id: int,
     payload: ActorBody = Body(default_factory=ActorBody),
+    x_actor: str | None = Header(default=None, alias="X-Actor"),
 ):
     """Reject a PENDING ReorderSuggestion."""
     conn = get_mysql_conn()
@@ -988,7 +1037,7 @@ def reject_suggestion(
         conn.close()
 
     log_audit(
-        actor=payload.actor,
+        actor=resolve_actor(payload.actor, x_actor),
         action="SUGGESTION_REJECTED",
         entity="ReorderSuggestion",
         entity_id=suggestion_id,
