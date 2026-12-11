@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Grocery Store Inventory Management and Analysis System</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231E3A8A'/%3E%3Crect x='6' y='6' width='20' height='20' rx='2.5' fill='none' stroke='%23FFFFFF' stroke-width='2'/%3E%3Cpath d='M6 12.5h20M6 19h20M13 12.5v13.5' stroke='%232DD4BF' stroke-width='1.8'/%3E%3Crect x='15.5' y='15' width='8' height='1.8' rx='0.9' fill='%23FFFFFF'/%3E%3Crect x='15.5' y='21.2' width='6' height='1.8' rx='0.9' fill='%23FFFFFF'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=3">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js" defer></script>
-  <script src="/static/app.js" defer></script>
+  <script src="/static/app.js?v=3" defer></script>
 </head>
 <body>
   <section id="login-screen" class="login-screen" aria-labelledby="login-title">
@@ -69,45 +69,43 @@
 
   <div id="app-shell" class="app-shell" hidden>
     <aside class="sidebar" aria-label="Primary sidebar">
-      <div class="sidebar-brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 32 32" width="22" height="22" fill="none" aria-hidden="true">
-            <rect x="4" y="4" width="24" height="24" rx="3" stroke="#FFFFFF" stroke-width="2.2"/>
-            <path d="M4 11.5h24M4 19.5h24M12 11.5v16.5" stroke="#2DD4BF" stroke-width="2"/>
-            <rect x="15" y="14.5" width="9.5" height="2" rx="1" fill="#FFFFFF"/>
-            <rect x="15" y="22.5" width="7" height="2" rx="1" fill="#FFFFFF"/>
-          </svg>
+      <div class="sidebar-top">
+        <div class="sidebar-brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="22" height="22" fill="none" aria-hidden="true">
+              <rect x="4" y="4" width="24" height="24" rx="3" stroke="#FFFFFF" stroke-width="2.2"/>
+              <path d="M4 11.5h24M4 19.5h24M12 11.5v16.5" stroke="#2DD4BF" stroke-width="2"/>
+              <rect x="15" y="14.5" width="9.5" height="2" rx="1" fill="#FFFFFF"/>
+              <rect x="15" y="22.5" width="7" height="2" rx="1" fill="#FFFFFF"/>
+            </svg>
+          </div>
+          <div class="brand-copy">
+            <h1>Grocery Store Inventory Management and Analysis System</h1>
+            <p class="subtitle">
+              <span class="tech-only">MySQL 8 &bull; MongoDB &bull; scikit-learn</span>
+              <span class="staff-only">Store Operations &amp; Inventory</span>
+            </p>
+          </div>
         </div>
-        <div class="brand-copy">
-          <h1>Grocery Store Inventory Management and Analysis System</h1>
-          <p class="subtitle">
-            <span class="tech-only">MySQL 8 &bull; MongoDB &bull; scikit-learn</span>
-            <span class="staff-only">Store Operations &amp; Inventory</span>
-          </p>
-        </div>
-      </div>
 
-      <nav class="tab-nav-wrap" aria-label="Dashboard sections">
-        <div class="nav-section-label">Operations &amp; Insights</div>
-        <div class="tab-list" role="tablist" aria-orientation="vertical" aria-label="Operations and analytics tabs">
-          <button type="button" role="tab" id="tab-btn-1" class="tab-btn" aria-selected="true" data-tab="tab-panel-1">
-            <span class="tab-num" aria-hidden="true">01</span>
-            <span class="tab-label">1. Billing (FEFO) &amp; Inventory</span>
-          </button>
-          <button type="button" role="tab" id="tab-btn-2" class="tab-btn" aria-selected="false" data-tab="tab-panel-2">
-            <span class="tab-num" aria-hidden="true">02</span>
-            <span class="tab-label">2. Procurement &amp; Receiving</span>
-          </button>
-          <button type="button" role="tab" id="tab-btn-3" class="tab-btn" aria-selected="false" data-tab="tab-panel-3">
-            <span class="tab-num" aria-hidden="true">03</span>
-            <span class="tab-label">3. AI Replenishment &amp; Approvals</span>
-          </button>
-          <button type="button" role="tab" id="tab-btn-4" class="tab-btn" aria-selected="false" data-tab="tab-panel-4">
-            <span class="tab-num" aria-hidden="true">04</span>
-            <span class="tab-label">4. Analytics &amp; Audit</span>
-          </button>
-        </div>
-      </nav>
+        <nav class="tab-nav-wrap" aria-label="Dashboard sections">
+          <div class="nav-section-label">Operations &amp; Insights</div>
+          <div class="tab-list" role="tablist" aria-orientation="vertical" aria-label="Operations and analytics tabs">
+            <button type="button" role="tab" id="tab-btn-1" class="tab-btn" aria-selected="true" data-tab="tab-panel-1">
+              <span class="tab-label">01. Billing (FEFO) &amp; Inventory</span>
+            </button>
+            <button type="button" role="tab" id="tab-btn-2" class="tab-btn" aria-selected="false" data-tab="tab-panel-2">
+              <span class="tab-label">02. Procurement &amp; Receiving</span>
+            </button>
+            <button type="button" role="tab" id="tab-btn-3" class="tab-btn" aria-selected="false" data-tab="tab-panel-3">
+              <span class="tab-label">03. AI Replenishment &amp; Approvals</span>
+            </button>
+            <button type="button" role="tab" id="tab-btn-4" class="tab-btn" aria-selected="false" data-tab="tab-panel-4">
+              <span class="tab-label">04. Analytics &amp; Audit</span>
+            </button>
+          </div>
+        </nav>
+      </div>
 
       <div class="sidebar-session">
         <div class="session-meta">
@@ -123,7 +121,7 @@
         <div class="header-inner">
           <div class="utility-heading">
             <span class="utility-eyebrow">Perishable Grocery Supply Chain</span>
-            <div id="active-section-heading" class="utility-title">1. Billing (FEFO) &amp; Inventory</div>
+            <div id="active-section-heading" class="utility-title">01. Billing (FEFO) &amp; Inventory</div>
           </div>
 
           <div class="header-controls">
@@ -153,133 +151,68 @@
     <section id="tab-panel-1" role="tabpanel" aria-labelledby="tab-btn-1" tabindex="0">
       <div class="panel-body">
         <div class="grid-two-asymmetric">
-          <!-- POS Billing Form -->
-          <article class="card card-cobalt">
-            <div class="card-header">
-              <div>
-                <h2>Checkout (FEFO)</h2>
-                <p class="card-desc">
-                  <span class="tech-only">Calls <code>SellProduct()</code> inside a MySQL transaction, splitting across earliest-expiring batches.</span>
-                  <span class="staff-only">Automatically deducts earliest-expiring stock batches during checkout.</span>
-                </p>
+          <!-- Left Column: POS Billing + Near-Expiry Markdown Candidates -->
+          <div class="stack-col">
+            <!-- POS Billing Form -->
+            <article class="card card-cobalt">
+              <div class="card-header">
+                <div>
+                  <h2>Checkout (FEFO)</h2>
+                  <p class="card-desc">
+                    <span class="tech-only">Calls <code>SellProduct()</code> inside a MySQL transaction, splitting across earliest-expiring batches.</span>
+                    <span class="staff-only">Automatically deducts earliest-expiring stock batches during checkout.</span>
+                  </p>
+                </div>
               </div>
-            </div>
-            <pre class="sql-box" role="region" aria-label="Checkout FEFO SQL query" tabindex="0"><code>START TRANSACTION;
+              <pre class="sql-box" role="region" aria-label="Checkout FEFO SQL query" tabindex="0"><code>START TRANSACTION;
 INSERT INTO Sale (payment_mode) VALUES (:payment_mode);
 CALL SellProduct(:sale_id, :product_id, :quantity, :unit_price);
 COMMIT;
 -- trg_saleitem_deduct deducts StockBatch.quantity_remaining per FEFO SaleItem</code></pre>
 
-            <form id="sale-form" novalidate>
-              <div id="sale-lines" class="line-items-stack"></div>
+              <form id="sale-form" novalidate>
+                <div id="sale-lines" class="line-items-stack"></div>
 
-              <div class="form-row-inline">
-                <button type="button" id="add-sale-line-btn" class="btn btn-secondary">+ Add Cart Item</button>
-                <div class="field-inline">
-                  <label for="sale-payment-mode">Payment Mode</label>
-                  <select id="sale-payment-mode" name="payment_mode" required>
-                    <option value="UPI" selected>UPI</option>
-                    <option value="CASH">CASH</option>
-                    <option value="CARD">CARD</option>
-                  </select>
-                </div>
-                <button type="submit" id="sale-submit-btn" class="btn btn-primary">Complete Sale (FEFO)</button>
-              </div>
-            </form>
-
-            <div id="sale-error-box" class="inline-alert inline-alert-error" role="alert" hidden></div>
-
-            <div id="sale-receipt-box" class="receipt-box" role="status" aria-live="polite" hidden>
-              <div class="receipt-head">
-                <div>
-                  <h3>FEFO Sale Receipt <span id="receipt-sale-id"></span></h3>
-                  <p id="receipt-meta" class="muted"></p>
-                </div>
-                <div class="receipt-total" id="receipt-total"></div>
-              </div>
-              <div class="table-wrapper" tabindex="0" role="region" aria-label="FEFO batch split receipt">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Product</th>
-                      <th>Batch ID</th>
-                      <th>Expiry Date</th>
-                      <th class="num">Qty Deducted</th>
-                      <th class="num">Unit Price</th>
-                      <th class="num">Line Total</th>
-                    </tr>
-                  </thead>
-                  <tbody id="receipt-tbody"></tbody>
-                </table>
-              </div>
-            </div>
-          </article>
-
-          <!-- Wastage & Nightly Expiry Job -->
-          <div class="stack-col">
-            <article class="card card-amber">
-              <div class="card-header">
-                <div>
-                  <h2>Expiry &amp; Manual Wastage</h2>
-                  <p class="card-desc">
-                    <span class="tech-only">Triggers <code>ExpireBatches()</code> cursor job or logs manual <code>SPOILED</code>/<code>DAMAGED</code> write-offs.</span>
-                    <span class="staff-only">Writes off expired stock or logs spoiled/damaged items.</span>
-                  </p>
-                </div>
-              </div>
-
-              <div class="expiry-action-box">
-                <div>
-                  <strong>Expired Stock Cleanup</strong>
-                  <p class="muted small-text">
-                    <span class="tech-only">Writes off all batches with <code>expiry_date &lt; CURDATE()</code> and remaining stock &gt; 0.</span>
-                    <span class="staff-only">Writes off all batches past their expiry date that still have remaining stock.</span>
-                  </p>
-                </div>
-                <button type="button" id="expire-now-btn" class="btn btn-warning">Clear Expired Stock Now</button>
-              </div>
-              <pre class="sql-box" role="region" aria-label="Expired stock cleanup SQL query" tabindex="0"><code>CALL ExpireBatches();
--- Cursor executes per expired batch:
-INSERT INTO WastageLog (batch_id, quantity, reason)
-SELECT batch_id, quantity_remaining, 'EXPIRED'
-FROM StockBatch
-WHERE expiry_date &lt; CURDATE() AND quantity_remaining &gt; 0;</code></pre>
-              <div id="expire-result-box" class="inline-alert inline-alert-info" role="status" hidden></div>
-
-              <hr class="divider">
-
-              <div class="section-subhead">
-                <h3>Manual Wastage</h3>
-                <p class="card-desc">
-                  <span class="tech-only">Logs a manual <code>SPOILED</code> or <code>DAMAGED</code> write-off against an active batch.</span>
-                  <span class="staff-only">Logs a manual spoiled or damaged write-off against an active batch.</span>
-                </p>
-              </div>
-              <pre class="sql-box" role="region" aria-label="Manual wastage SQL query" tabindex="0"><code>INSERT INTO WastageLog (batch_id, quantity, reason, logged_at)
-VALUES (:batch_id, :quantity, :reason, CURRENT_TIMESTAMP);
--- Triggers: trg_wastage_guard (BEFORE INSERT) &amp; trg_wastage_deduct (AFTER INSERT)</code></pre>
-
-              <form id="wastage-form" class="form-grid" novalidate>
-                <div class="field">
-                  <label for="wastage-batch-select">Batch <span aria-hidden="true">*</span></label>
-                  <select id="wastage-batch-select" name="batch_id" required></select>
-                </div>
-                <div class="field-split">
-                  <div class="field">
-                    <label for="wastage-qty">Quantity <span aria-hidden="true">*</span></label>
-                    <input type="number" id="wastage-qty" name="quantity" step="0.01" min="0.01" required placeholder="e.g. 2.5">
-                  </div>
-                  <div class="field">
-                    <label for="wastage-reason">Reason</label>
-                    <select id="wastage-reason" name="reason">
-                      <option value="SPOILED">SPOILED</option>
-                      <option value="DAMAGED">DAMAGED</option>
+                <div class="form-row-inline">
+                  <button type="button" id="add-sale-line-btn" class="btn btn-secondary">+ Add Cart Item</button>
+                  <div class="field-inline">
+                    <label for="sale-payment-mode">Payment Mode</label>
+                    <select id="sale-payment-mode" name="payment_mode" required>
+                      <option value="UPI" selected>UPI</option>
+                      <option value="CASH">CASH</option>
+                      <option value="CARD">CARD</option>
                     </select>
                   </div>
+                  <button type="submit" id="sale-submit-btn" class="btn btn-primary">Complete Sale (FEFO)</button>
                 </div>
-                <button type="submit" id="wastage-submit-btn" class="btn btn-danger-outline">Log Wastage Write-Off</button>
               </form>
-              <div id="wastage-feedback-box" class="inline-alert" role="status" hidden></div>
+
+              <div id="sale-error-box" class="inline-alert inline-alert-error" role="alert" hidden></div>
+
+              <div id="sale-receipt-box" class="receipt-box" role="status" aria-live="polite" hidden>
+                <div class="receipt-head">
+                  <div>
+                    <h3>FEFO Sale Receipt <span id="receipt-sale-id"></span></h3>
+                    <p id="receipt-meta" class="muted"></p>
+                  </div>
+                  <div class="receipt-total" id="receipt-total"></div>
+                </div>
+                <div class="table-wrapper" tabindex="0" role="region" aria-label="FEFO batch split receipt">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Product</th>
+                        <th>Batch ID</th>
+                        <th>Expiry Date</th>
+                        <th class="num">Qty Deducted</th>
+                        <th class="num">Unit Price</th>
+                        <th class="num">Line Total</th>
+                      </tr>
+                    </thead>
+                    <tbody id="receipt-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
             </article>
 
             <!-- Near-Expiry Markdown Candidates -->
@@ -325,6 +258,72 @@ ORDER BY sv.days_to_expiry ASC, sv.quantity_remaining DESC;</code></pre>
               </div>
             </article>
           </div>
+
+          <!-- Right Column: Wastage & Nightly Expiry Job -->
+          <article class="card card-amber">
+            <div class="card-header">
+              <div>
+                <h2>Expiry &amp; Manual Wastage</h2>
+                <p class="card-desc">
+                  <span class="tech-only">Triggers <code>ExpireBatches()</code> cursor job or logs manual <code>SPOILED</code>/<code>DAMAGED</code> write-offs.</span>
+                  <span class="staff-only">Writes off expired stock or logs spoiled/damaged items.</span>
+                </p>
+              </div>
+            </div>
+
+            <div class="expiry-action-box">
+              <div>
+                <strong>Expired Stock Cleanup</strong>
+                <p class="muted small-text">
+                  <span class="tech-only">Writes off all batches with <code>expiry_date &lt; CURDATE()</code> and remaining stock &gt; 0.</span>
+                  <span class="staff-only">Writes off all batches past their expiry date that still have remaining stock.</span>
+                </p>
+              </div>
+              <button type="button" id="expire-now-btn" class="btn btn-warning">Clear Expired Stock Now</button>
+            </div>
+            <pre class="sql-box" role="region" aria-label="Expired stock cleanup SQL query" tabindex="0"><code>CALL ExpireBatches();
+-- Cursor executes per expired batch:
+INSERT INTO WastageLog (batch_id, quantity, reason)
+SELECT batch_id, quantity_remaining, 'EXPIRED'
+FROM StockBatch
+WHERE expiry_date &lt; CURDATE() AND quantity_remaining &gt; 0;</code></pre>
+            <div id="expire-result-box" class="inline-alert inline-alert-info" role="status" hidden></div>
+
+            <hr class="divider">
+
+            <div class="section-subhead">
+              <h3>Manual Wastage</h3>
+              <p class="card-desc">
+                <span class="tech-only">Logs a manual <code>SPOILED</code> or <code>DAMAGED</code> write-off against an active batch.</span>
+                <span class="staff-only">Logs a manual spoiled or damaged write-off against an active batch.</span>
+              </p>
+            </div>
+            <pre class="sql-box" role="region" aria-label="Manual wastage SQL query" tabindex="0"><code>INSERT INTO WastageLog (batch_id, quantity, reason, logged_at)
+VALUES (:batch_id, :quantity, :reason, CURRENT_TIMESTAMP);
+-- Triggers: trg_wastage_guard (BEFORE INSERT) &amp; trg_wastage_deduct (AFTER INSERT)</code></pre>
+
+            <form id="wastage-form" class="form-grid" novalidate>
+              <div class="field">
+                <label for="wastage-batch-select">Batch <span aria-hidden="true">*</span></label>
+                <select id="wastage-batch-select" name="batch_id" required></select>
+              </div>
+              <div class="field-split">
+                <div class="field">
+                  <label for="wastage-qty">Quantity <span aria-hidden="true">*</span></label>
+                  <input type="number" id="wastage-qty" name="quantity" step="0.01" min="0.01" required placeholder="e.g. 2.5">
+                </div>
+                <div class="field">
+                  <label for="wastage-reason">Reason</label>
+                  <select id="wastage-reason" name="reason">
+                    <option value="SPOILED">SPOILED</option>
+                    <option value="DAMAGED">DAMAGED</option>
+                  </select>
+                </div>
+              </div>
+              <button type="submit" id="wastage-submit-btn" class="btn btn-danger-outline">Log Wastage Write-Off</button>
+            </form>
+            <div id="wastage-feedback-box" class="inline-alert" role="status" hidden></div>
+          </article>
         </div>
 
         <!-- Active Stock Batches Table -->
