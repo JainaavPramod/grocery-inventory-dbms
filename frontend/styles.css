@@ -1,11 +1,11 @@
 :root {
-  --surface: rgba(255, 255, 255, 0.96);
-  --surface-solid: #ffffff;
-  --surface-muted: #f8fafc;
-  --surface-stone: #f1f5f9;
-  --border: #d5dce2;
-  --border-subtle: #e2e8f0;
-  --border-strong: #94a3b8;
+  --surface: rgba(252, 250, 246, 0.96);
+  --surface-solid: #fcfaf6;
+  --surface-muted: #f7f4ee;
+  --surface-stone: #efebe3;
+  --border: #d7d3c8;
+  --border-subtle: #e5e1d8;
+  --border-strong: #9c988d;
   --text: #0f172a;
   --text-secondary: #334155;
   --text-muted: #526377;
@@ -18,15 +18,16 @@
   --red: #b91c1c;
   --red-bg: #fef2f2;
   --red-border: #fca5a5;
-  --amber: #b45309;
-  --amber-bg: #fffbeb;
-  --amber-border: #fcd34d;
+  --amber: #9a4b2c;
+  --amber-hover: #7f3c22;
+  --amber-bg: #fbf2ec;
+  --amber-border: #dfb39e;
   --green: #15803d;
   --green-bg: #f0fdf4;
   --green-border: #86efac;
   --blue-border: #93c5fd;
   --radius: 10px;
-  --shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
 }
 
 *,
@@ -88,8 +89,8 @@ code {
   position: relative;
   overflow: clip;
   width: min(100%, 440px);
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
+  background: #fcfaf6;
+  border: 1px solid #d7d3c8;
   border-radius: 12px;
   box-shadow: 0 24px 50px rgba(5, 12, 18, 0.46), 0 4px 14px rgba(5, 12, 18, 0.22);
   padding: 2rem 1.75rem 1.75rem;
@@ -381,21 +382,21 @@ body:not([data-role="staff"]) .staff-only {
 }
 
 /* ==========================================================================
-   Right Main Workspace & Layered Architectural Blueprint Canvas
+   Right Main Workspace & Layered Multi-Tonal Background
    ========================================================================== */
 .workspace-column {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background-color: #f3f5f4;
+  background-color: #e9ece8;
   background-image:
-    radial-gradient(at 12% 8%, rgba(30, 58, 138, 0.065) 0px, transparent 48%),
-    radial-gradient(at 88% 18%, rgba(15, 118, 110, 0.075) 0px, transparent 52%),
-    radial-gradient(at 75% 85%, rgba(180, 83, 9, 0.045) 0px, transparent 45%),
-    linear-gradient(to right, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
-    linear-gradient(160deg, #f6f7f5 0%, #ebeef0 50%, #e7ecea 100%);
-  background-size: 100% 100%, 100% 100%, 100% 100%, 28px 28px, 28px 28px, 100% 100%;
+    radial-gradient(at 8% 6%, rgba(15, 118, 110, 0.13) 0px, transparent 46%),
+    radial-gradient(at 92% 14%, rgba(30, 58, 138, 0.11) 0px, transparent 48%),
+    radial-gradient(at 82% 88%, rgba(180, 95, 62, 0.10) 0px, transparent 46%),
+    radial-gradient(at 18% 85%, rgba(15, 118, 110, 0.08) 0px, transparent 42%),
+    radial-gradient(rgba(15, 31, 38, 0.09) 1px, transparent 1px),
+    linear-gradient(155deg, #eef1ec 0%, #e4e9e6 48%, #e9e6df 100%);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 22px 22px, 100% 100%;
 }
 
 .app-header {
@@ -403,7 +404,7 @@ body:not([data-role="staff"]) .staff-only {
   top: 0;
   z-index: 20;
   backdrop-filter: blur(10px);
-  background: rgba(255, 255, 255, 0.82);
+  background: rgba(252, 250, 246, 0.88);
   border-bottom: 1px solid var(--border);
 }
 
@@ -510,9 +511,9 @@ body:not([data-role="staff"]) .staff-only {
 }
 
 .role-badge.role-owner {
-  background: rgba(180, 83, 9, 0.38);
-  color: #fef3c7;
-  border-color: rgba(252, 211, 77, 0.42);
+  background: rgba(180, 95, 62, 0.32);
+  color: #f7d9c9;
+  border-color: rgba(223, 179, 158, 0.45);
 }
 
 .tab-btn:focus-visible,
@@ -823,7 +824,7 @@ select:focus {
 }
 
 .btn-secondary {
-  background: #ffffff;
+  background: var(--surface-solid);
   color: var(--text);
   border-color: var(--border);
 }
@@ -849,7 +850,7 @@ select:focus {
 }
 
 .btn-warning:hover:not(:disabled) {
-  background: #92400e;
+  background: var(--amber-hover);
 }
 
 .btn-danger {
@@ -910,7 +911,7 @@ select:focus {
   padding: 0.68rem 1rem;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: #ffffff;
+  background: var(--surface-solid);
   font-size: 0.86rem;
 }
 
@@ -1046,7 +1047,7 @@ select:focus {
   max-height: min(460px, 68vh);
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #ffffff;
+  background: var(--surface-solid);
   scrollbar-gutter: stable;
 }
 
@@ -1091,7 +1092,7 @@ tbody tr {
 }
 
 tbody tr:hover {
-  background: var(--surface-muted);
+  background: #f5f1e8;
 }
 
 tr.row-danger {
@@ -1099,7 +1100,7 @@ tr.row-danger {
 }
 
 tr.row-warn {
-  background: #fffbeb;
+  background: #fbf4ef;
 }
 
 td.wrap-cell {
@@ -1448,7 +1449,7 @@ td.wrap-cell {
 
 .matrix-item {
   font-size: 0.74rem;
-  background: #ffffff;
+  background: var(--surface-solid);
   border: 1px solid var(--border);
   border-radius: 4px;
   padding: 2px 6px;
