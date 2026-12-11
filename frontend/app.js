@@ -192,14 +192,19 @@ function renderHealthStatus(data = state.healthData, errorMsg = null) {
   const text = document.getElementById("health-text");
   if (errorMsg) {
     pill.className = "health-pill health-err";
+    pill.removeAttribute("title");
     text.textContent = isStaffRole() ? "System Offline" : `DB Offline: ${errorMsg}`;
     return;
   }
   if (!data) return;
   pill.className = "health-pill health-ok";
-  text.textContent = isStaffRole()
-    ? "System Online"
-    : `MySQL (${data.mysql.database}) + MongoDB (${data.mongodb.database})`;
+  if (isStaffRole()) {
+    text.textContent = "System Online";
+    pill.title = "Store services connected";
+  } else {
+    text.textContent = "MySQL + MongoDB Connected";
+    pill.title = `MySQL (${data.mysql.database}) + MongoDB (${data.mongodb.database})`;
+  }
 }
 
 async function loadHealth() {
@@ -216,6 +221,7 @@ async function loadHealth() {
 function setupTabs() {
   const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
   const panels = Array.from(document.querySelectorAll('[role="tabpanel"]'));
+  const headingEl = document.getElementById("active-section-heading");
 
   function activateTab(tab) {
     const targetId = tab.dataset.tab;
@@ -225,6 +231,11 @@ function setupTabs() {
       const selected = t === tab;
       t.setAttribute("aria-selected", selected ? "true" : "false");
     });
+
+    if (headingEl) {
+      const labelEl = tab.querySelector(".tab-label");
+      headingEl.textContent = (labelEl ? labelEl.textContent : tab.textContent).trim();
+    }
 
     panels.forEach((p) => {
       const isTarget = p.id === targetId;
@@ -250,8 +261,8 @@ function setupTabs() {
     tab.addEventListener("click", () => activateTab(tab));
     tab.addEventListener("keydown", (e) => {
       let nextIdx = null;
-      if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
-      else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") nextIdx = (idx + 1) % tabs.length;
+      else if (e.key === "ArrowLeft" || e.key === "ArrowUp") nextIdx = (idx - 1 + tabs.length) % tabs.length;
       else if (e.key === "Home") nextIdx = 0;
       else if (e.key === "End") nextIdx = tabs.length - 1;
       if (nextIdx !== null) {
@@ -1069,7 +1080,7 @@ async function renderForecastSeriesChart(productId, accuracyData) {
         {
           label: "Actual Sales",
           data: series.actual_qty,
-          borderColor: "#0f766e",
+          borderColor: "#0F766E",
           backgroundColor: "rgba(15, 118, 110, 0.12)",
           borderWidth: 2.5,
           tension: 0.2,
@@ -1079,7 +1090,8 @@ async function renderForecastSeriesChart(productId, accuracyData) {
         {
           label: isStaffRole() ? "AI Forecast" : "GBM Forecast",
           data: series.gbm_qty,
-          borderColor: "#1d4ed8",
+          borderColor: "#1E3A8A",
+          backgroundColor: "rgba(30, 58, 138, 0.10)",
           borderWidth: 2,
           tension: 0.2,
           pointRadius: 2,
@@ -1088,7 +1100,7 @@ async function renderForecastSeriesChart(productId, accuracyData) {
         {
           label: isStaffRole() ? "Weekly Baseline" : "Seasonal Naive",
           data: series.seasonal_naive_qty,
-          borderColor: "#d97706",
+          borderColor: "#B45309",
           borderDash: [5, 5],
           borderWidth: 2,
           tension: 0.2,
@@ -1162,12 +1174,16 @@ function renderBacktest(bt) {
         {
           label: "Fixed Reorder-Level",
           data: [fixed.total_wastage_qty, fixed.avg_daily_stock_held_total],
-          backgroundColor: "rgba(180, 83, 9, 0.75)",
+          backgroundColor: "rgba(180, 83, 9, 0.80)",
+          borderColor: "#B45309",
+          borderWidth: 1,
         },
         {
           label: "Forecast ABC-Weighted",
           data: [ai.total_wastage_qty, ai.avg_daily_stock_held_total],
-          backgroundColor: "rgba(15, 118, 110, 0.85)",
+          backgroundColor: "rgba(15, 118, 110, 0.88)",
+          borderColor: "#0F766E",
+          borderWidth: 1,
         },
       ],
     },
@@ -1186,12 +1202,16 @@ function renderBacktest(bt) {
         {
           label: "Fixed Reorder-Level",
           data: [fixed.total_stockout_days, fixed.total_unmet_demand_qty],
-          backgroundColor: "rgba(185, 28, 28, 0.75)",
+          backgroundColor: "rgba(185, 28, 28, 0.80)",
+          borderColor: "#B91C1C",
+          borderWidth: 1,
         },
         {
           label: "Forecast ABC-Weighted",
           data: [ai.total_stockout_days, ai.total_unmet_demand_qty],
-          backgroundColor: "rgba(29, 78, 216, 0.85)",
+          backgroundColor: "rgba(30, 58, 138, 0.88)",
+          borderColor: "#1E3A8A",
+          borderWidth: 1,
         },
       ],
     },
@@ -1228,12 +1248,16 @@ function renderProfitability(prof) {
         {
           label: "Net Profit (INR)",
           data: prods.map((p) => p.net_profit),
-          backgroundColor: "rgba(21, 128, 61, 0.8)",
+          backgroundColor: "rgba(15, 118, 110, 0.86)",
+          borderColor: "#0F766E",
+          borderWidth: 1,
         },
         {
           label: "Waste + Reject Cost (INR)",
           data: prods.map((p) => Number(p.waste_cost || 0) + Number(p.reject_cost || 0)),
-          backgroundColor: "rgba(185, 28, 28, 0.78)",
+          backgroundColor: "rgba(185, 28, 28, 0.82)",
+          borderColor: "#B91C1C",
+          borderWidth: 1,
         },
       ],
     },

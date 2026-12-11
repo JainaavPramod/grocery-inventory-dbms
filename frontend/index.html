@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Grocery Store Inventory Management and Analysis System</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231E3A8A'/%3E%3Crect x='6' y='6' width='20' height='20' rx='2.5' fill='none' stroke='%23FFFFFF' stroke-width='2'/%3E%3Cpath d='M6 12.5h20M6 19h20M13 12.5v13.5' stroke='%232DD4BF' stroke-width='1.8'/%3E%3Crect x='15.5' y='15' width='8' height='1.8' rx='0.9' fill='%23FFFFFF'/%3E%3Crect x='15.5' y='21.2' width='6' height='1.8' rx='0.9' fill='%23FFFFFF'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/styles.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js" defer></script>
   <script src="/static/app.js" defer></script>
@@ -12,8 +13,16 @@
   <section id="login-screen" class="login-screen" aria-labelledby="login-title">
     <div class="login-card">
       <div class="login-brand">
-        <div class="brand-mark login-brand-mark" aria-hidden="true">GI</div>
+        <div class="brand-mark login-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true">
+            <rect x="4" y="4" width="24" height="24" rx="3" stroke="#FFFFFF" stroke-width="2.2"/>
+            <path d="M4 11.5h24M4 19.5h24M12 11.5v16.5" stroke="#2DD4BF" stroke-width="2"/>
+            <rect x="15" y="14.5" width="9.5" height="2" rx="1" fill="#FFFFFF"/>
+            <rect x="15" y="22.5" width="7" height="2" rx="1" fill="#FFFFFF"/>
+          </svg>
+        </div>
         <div>
+          <span class="login-eyebrow">Architectural Retail Ledger</span>
           <h1 id="login-title">Grocery Store Inventory Management and Analysis System</h1>
           <p class="login-subtitle">Sign in with your role credentials</p>
         </div>
@@ -58,59 +67,85 @@
     </div>
   </section>
 
-  <div id="app-shell" hidden>
-  <header class="app-header">
-    <div class="header-inner">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">GI</div>
-        <div>
+  <div id="app-shell" class="app-shell" hidden>
+    <aside class="sidebar" aria-label="Primary sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="22" height="22" fill="none" aria-hidden="true">
+            <rect x="4" y="4" width="24" height="24" rx="3" stroke="#FFFFFF" stroke-width="2.2"/>
+            <path d="M4 11.5h24M4 19.5h24M12 11.5v16.5" stroke="#2DD4BF" stroke-width="2"/>
+            <rect x="15" y="14.5" width="9.5" height="2" rx="1" fill="#FFFFFF"/>
+            <rect x="15" y="22.5" width="7" height="2" rx="1" fill="#FFFFFF"/>
+          </svg>
+        </div>
+        <div class="brand-copy">
           <h1>Grocery Store Inventory Management and Analysis System</h1>
           <p class="subtitle">
-            <span class="tech-only">Perishable Grocery Supply Chain &bull; MySQL 8 + MongoDB + scikit-learn</span>
-            <span class="staff-only">Perishable Grocery Supply Chain &bull; Store Operations &amp; Inventory</span>
+            <span class="tech-only">MySQL 8 &bull; MongoDB &bull; scikit-learn</span>
+            <span class="staff-only">Store Operations &amp; Inventory</span>
           </p>
         </div>
       </div>
 
-      <div class="header-controls">
-        <div id="health-pill" class="health-pill health-loading" role="status" aria-live="polite">
-          <span class="health-dot" aria-hidden="true"></span>
-          <span id="health-text">Checking system&hellip;</span>
+      <nav class="tab-nav-wrap" aria-label="Dashboard sections">
+        <div class="nav-section-label">Operations &amp; Insights</div>
+        <div class="tab-list" role="tablist" aria-orientation="vertical" aria-label="Operations and analytics tabs">
+          <button type="button" role="tab" id="tab-btn-1" class="tab-btn" aria-selected="true" data-tab="tab-panel-1">
+            <span class="tab-num" aria-hidden="true">01</span>
+            <span class="tab-label">1. Billing (FEFO) &amp; Inventory</span>
+          </button>
+          <button type="button" role="tab" id="tab-btn-2" class="tab-btn" aria-selected="false" data-tab="tab-panel-2">
+            <span class="tab-num" aria-hidden="true">02</span>
+            <span class="tab-label">2. Procurement &amp; Receiving</span>
+          </button>
+          <button type="button" role="tab" id="tab-btn-3" class="tab-btn" aria-selected="false" data-tab="tab-panel-3">
+            <span class="tab-num" aria-hidden="true">03</span>
+            <span class="tab-label">3. AI Replenishment &amp; Approvals</span>
+          </button>
+          <button type="button" role="tab" id="tab-btn-4" class="tab-btn" aria-selected="false" data-tab="tab-panel-4">
+            <span class="tab-num" aria-hidden="true">04</span>
+            <span class="tab-label">4. Analytics &amp; Audit</span>
+          </button>
+        </div>
+      </nav>
+
+      <div class="sidebar-session">
+        <div class="session-meta">
+          <span class="session-caption">Active Session</span>
+          <span id="role-badge" class="badge role-badge">Role: Manager</span>
+        </div>
+        <button type="button" id="logout-btn" class="btn btn-sidebar-logout">Logout</button>
+      </div>
+    </aside>
+
+    <div class="workspace-column">
+      <header class="app-header">
+        <div class="header-inner">
+          <div class="utility-heading">
+            <span class="utility-eyebrow">Perishable Grocery Supply Chain</span>
+            <div id="active-section-heading" class="utility-title">1. Billing (FEFO) &amp; Inventory</div>
+          </div>
+
+          <div class="header-controls">
+            <div id="health-pill" class="health-pill health-loading" role="status" aria-live="polite">
+              <span class="health-dot" aria-hidden="true"></span>
+              <span id="health-text">Checking system&hellip;</span>
+            </div>
+
+            <button type="button" id="refresh-all-btn" class="btn btn-secondary">Refresh Data</button>
+          </div>
         </div>
 
-        <span id="role-badge" class="badge role-badge">Role: Manager</span>
+        <div id="global-alert" class="alert-banner" role="status" aria-live="polite" hidden>
+          <div class="alert-content">
+            <strong id="global-alert-title"></strong>
+            <span id="global-alert-msg"></span>
+          </div>
+          <button type="button" id="global-alert-close" class="alert-close" aria-label="Dismiss message">&times;</button>
+        </div>
+      </header>
 
-        <button type="button" id="refresh-all-btn" class="btn btn-secondary">Refresh Data</button>
-        <button type="button" id="logout-btn" class="btn btn-secondary">Logout</button>
-      </div>
-    </div>
-
-    <nav class="tab-nav-wrap" aria-label="Dashboard sections">
-      <div class="tab-list" role="tablist" aria-label="Operations and analytics tabs">
-        <button type="button" role="tab" id="tab-btn-1" class="tab-btn" aria-selected="true" data-tab="tab-panel-1">
-          1. Billing (FEFO) &amp; Inventory
-        </button>
-        <button type="button" role="tab" id="tab-btn-2" class="tab-btn" aria-selected="false" data-tab="tab-panel-2">
-          2. Procurement &amp; Receiving
-        </button>
-        <button type="button" role="tab" id="tab-btn-3" class="tab-btn" aria-selected="false" data-tab="tab-panel-3">
-          3. AI Replenishment &amp; Approvals
-        </button>
-        <button type="button" role="tab" id="tab-btn-4" class="tab-btn" aria-selected="false" data-tab="tab-panel-4">
-          4. Analytics &amp; Audit
-        </button>
-      </div>
-    </nav>
-  </header>
-
-  <main class="main-container">
-    <div id="global-alert" class="alert-banner" role="status" aria-live="polite" hidden>
-      <div class="alert-content">
-        <strong id="global-alert-title"></strong>
-        <span id="global-alert-msg"></span>
-      </div>
-      <button type="button" id="global-alert-close" class="alert-close" aria-label="Dismiss message">&times;</button>
-    </div>
+      <main class="main-container">
 
     <!-- =====================================================================
          TAB 1: Billing (FEFO) & Inventory
@@ -119,7 +154,7 @@
       <div class="panel-body">
         <div class="grid-two-asymmetric">
           <!-- POS Billing Form -->
-          <article class="card">
+          <article class="card card-cobalt">
             <div class="card-header">
               <div>
                 <h2>Checkout (FEFO)</h2>
@@ -182,7 +217,7 @@ COMMIT;
 
           <!-- Wastage & Nightly Expiry Job -->
           <div class="stack-col">
-            <article class="card">
+            <article class="card card-amber">
               <div class="card-header">
                 <div>
                   <h2>Expiry &amp; Manual Wastage</h2>
@@ -248,7 +283,7 @@ VALUES (:batch_id, :quantity, :reason, CURRENT_TIMESTAMP);
             </article>
 
             <!-- Near-Expiry Markdown Candidates -->
-            <article class="card">
+            <article class="card card-amber">
               <div class="card-header">
                 <div>
                   <h2>Near-Expiry Markdown Candidates</h2>
@@ -293,7 +328,7 @@ ORDER BY sv.days_to_expiry ASC, sv.quantity_remaining DESC;</code></pre>
         </div>
 
         <!-- Active Stock Batches Table -->
-        <article class="card">
+        <article class="card card-teal">
           <div class="card-header">
             <div>
               <h2 id="stock-table-caption">Active Stock Batches (FEFO Order)</h2>
@@ -340,7 +375,7 @@ ORDER BY expiry_date ASC, batch_id ASC;</code></pre>
     <section id="tab-panel-2" role="tabpanel" aria-labelledby="tab-btn-2" hidden>
       <div class="panel-body">
         <!-- Suppliers Table -->
-        <article class="card">
+        <article class="card card-teal">
           <div class="card-header">
             <div>
               <h2 id="suppliers-table-caption">Suppliers &amp; Food-Safety Licences</h2>
@@ -376,7 +411,7 @@ ORDER BY supplier_id;</code></pre>
 
         <div class="grid-two">
           <!-- Create Purchase Order Form -->
-          <article class="card">
+          <article class="card card-cobalt">
             <div class="card-header">
               <div>
                 <h2>Create Purchase Order</h2>
@@ -436,7 +471,7 @@ COMMIT;</code></pre>
           </article>
 
           <!-- Goods Receipt & Quality Grading Form -->
-          <article class="card">
+          <article class="card card-cobalt">
             <div class="card-header">
               <div>
                 <h2>Goods Receipt &amp; Quality Grading</h2>
@@ -495,7 +530,7 @@ VALUES (:po_item_id, :received_on, :expiry_date, :quantity_received,
         </div>
 
         <!-- Purchase Orders Table -->
-        <article class="card">
+        <article class="card card-teal">
           <div class="card-header">
             <div>
               <h2 id="po-table-caption">Purchase Orders &amp; Line Items</h2>
@@ -536,7 +571,7 @@ ORDER BY po.po_id DESC, poi.po_item_id ASC;</code></pre>
          ===================================================================== -->
     <section id="tab-panel-3" role="tabpanel" aria-labelledby="tab-btn-3" hidden>
       <div class="panel-body">
-        <article class="card">
+        <article class="card card-cobalt">
           <div class="card-header action-bar-header">
             <div>
               <h2>AI Forecasting &amp; Reorder Generation</h2>
@@ -576,7 +611,7 @@ CALL GenerateReorderSuggestions('gbm', 2);
           <div id="ai-pipeline-status" class="inline-alert" role="status" hidden></div>
         </article>
 
-        <article class="card">
+        <article class="card card-teal">
           <div class="card-header">
             <div>
               <h2 id="suggestions-table-caption">Reorder Suggestions</h2>
@@ -637,7 +672,7 @@ UPDATE ReorderSuggestion SET status = 'REJECTED', decided_at = NOW() WHERE sugge
     <section id="tab-panel-4" role="tabpanel" aria-labelledby="tab-btn-4" hidden>
       <div class="panel-body">
         <!-- Glossary & Abbreviations -->
-        <article class="card">
+        <article class="card card-cobalt">
           <div class="card-header">
             <div>
               <h2>Glossary &amp; Abbreviations</h2>
@@ -687,7 +722,7 @@ UPDATE ReorderSuggestion SET status = 'REJECTED', decided_at = NOW() WHERE sugge
         </article>
 
         <!-- 1. Forecast vs Actuals -->
-        <article class="card">
+        <article class="card card-cobalt">
           <div class="card-header">
             <div>
               <h2>Forecast vs. Actuals (28d History + 14d Forecast)</h2>
@@ -722,7 +757,7 @@ SELECT * FROM ForecastAccuracyView;</code></pre>
         </article>
 
         <!-- 2. AI Ordering vs. Fixed Ordering -->
-        <article class="card">
+        <article class="card card-cobalt">
           <div class="card-header">
             <div>
               <h2>AI Ordering vs. Fixed Ordering (28-Day Comparison)</h2>
@@ -755,7 +790,7 @@ SELECT * FROM ForecastAccuracyView;</code></pre>
         </article>
 
         <!-- 3. Net Profit vs Wastage -->
-        <article class="card">
+        <article class="card card-teal">
           <div class="card-header">
             <div>
               <h2 id="profit-table-caption">Net Profit vs. Wastage &amp; Rejects</h2>
@@ -806,7 +841,7 @@ ORDER BY pp.net_margin_pct;</code></pre>
 
         <!-- 4. ABC-XYZ Matrix & Demand Variability Wastage Breakdown -->
         <div class="grid-two">
-          <article class="card">
+          <article class="card card-cobalt">
             <div class="card-header">
               <div>
                 <h2>ABC&ndash;XYZ Classification Matrix</h2>
@@ -820,7 +855,7 @@ ORDER BY pp.net_margin_pct;</code></pre>
             <div id="abc-xyz-matrix" class="matrix-grid"></div>
           </article>
 
-          <article class="card">
+          <article class="card card-amber">
             <div class="card-header">
               <div>
                 <h2 id="xyz-table-caption">Demand Variability Wastage Breakdown by XYZ Class</h2>
@@ -856,7 +891,7 @@ ORDER BY pc.xyz_class;</code></pre>
         </div>
 
         <!-- 5. Supplier Scorecard & Mandi Price Benchmark -->
-        <article class="card">
+        <article class="card card-teal">
           <div class="card-header">
             <div>
               <h2 id="scorecard-table-caption">
@@ -904,7 +939,7 @@ db.market_prices.aggregate([
         </article>
 
         <!-- 6. MongoDB Audit Log -->
-        <article class="card">
+        <article class="card card-cobalt">
           <div class="card-header">
             <div>
               <h2 id="audit-table-caption">
@@ -938,6 +973,7 @@ db.market_prices.aggregate([
       </div>
     </section>
   </main>
+  </div>
   </div>
 </body>
 </html>
